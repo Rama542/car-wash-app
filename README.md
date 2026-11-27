@@ -32,7 +32,7 @@ Open `public/index.html` in a browser now and it runs as a demo: the OTP login w
 
 ## 0. Run it on your computer
 
-**Tech stack:** plain HTML/CSS/JavaScript in one file (`public/index.html`, no framework, no bundler, no build step); Firebase Authentication (phone OTP), Cloud Firestore and Hosting, loaded from Google's CDN (Firebase JS SDK 10.12.2); Cloud Functions in Node.js 22 (`firebase-functions` 6, `firebase-admin` 13, `razorpay`) for online payments only. There is no root `package.json`, no test suite and no linter.
+**Tech stack:** plain HTML/CSS/JavaScript in one file (`public/index.html`, no framework, no bundler, no build step); Firebase Authentication (phone OTP), Cloud Firestore and Hosting, loaded from Google's CDN (Firebase JS SDK 10.12.2); Cloud Functions in Node.js 22 (`firebase-functions` 6, `firebase-admin` 13, `razorpay`) for online payments only. There is no root `package.json` or linter. Run data quality checks with `node --test tests/data-quality.test.cjs`.
 
 **Prerequisites**
 
@@ -44,7 +44,7 @@ Open `public/index.html` in a browser now and it runs as a demo: the OTP login w
 
 Python is **not** required. Node 24 works for the functions even though `functions/package.json` asks for 22 (you only get a warning); the Firebase deploy runs them on Node 22.
 
-**Demo mode (no Firebase account, nothing to configure).** `public/firebase-config.js` ships with `window.GG_FIREBASE_CONFIG = null`, so the app runs entirely in the browser: OTP codes appear on screen, data is saved in that browser only. Run these from the project folder (the one containing this README):
+**Demo mode (no Firebase account, nothing to configure).** `public/firebase-config.js` ships with `window.GG_FIREBASE_CONFIG = null`, so the app runs entirely in the browser: OTP codes appear on screen, data is saved in that browser only. Do not put real Firebase values in this tracked file; instead keep them in an untracked `public/firebase-config.local.js` override file. Run these from the project folder (the one containing this README):
 
 ```powershell
 cd public
@@ -61,7 +61,7 @@ Stop either with Ctrl+C. Opening `public/index.html` directly also works, but th
 
 Both commands were run and served `index.html`, `firebase-config.js`, `sw.js`, the manifest, policies and icons with HTTP 200. The in-browser behaviour (login, booking, tracking) was not exercised.
 
-**Real mode (real SMS OTP, shared database, payments).** Follow sections 1-3 below. There are no environment variables for the website: all settings live in `public/firebase-config.js` and `.firebaserc`. The only other configuration is for payments (section 7): Razorpay keys are stored with `firebase functions:secrets:set`, and YouPI-PG uses `functions/.env` (`YOUPI_API_URL`, `YOUPI_MERCHANT_ID`). Never commit real keys or `functions/.env`.
+**Real mode (real SMS OTP, shared database, payments).** Follow sections 1-3 below. Keep real website configuration in an untracked local override such as `public/firebase-config.local.js` and a project-specific `.firebaserc`; the repository-safe defaults in `public/firebase-config.js` stay blank. The only other configuration is for payments (section 7): Razorpay keys are stored with `firebase functions:secrets:set`, and YouPI-PG uses `functions/.env` (`YOUPI_API_URL`, `YOUPI_MERCHANT_ID`). Never commit real keys or `functions/.env`.
 
 **Functions (only if you use online payment).** From the project folder:
 
@@ -92,7 +92,7 @@ node --check index.js; node --check youpi-core.js     # syntax check (passed)
 
 1. https://console.firebase.google.com → **Create a project** → e.g. `gaadiglow-blr` (Analytics off).
 2. **Build → Firestore Database → Create database** → location `asia-south1 (Mumbai)` → production mode.
-3. **Project settings (gear) → Your apps → Web `</>`** → register → copy `firebaseConfig` into `public/firebase-config.js` (replace `null`).
+3. **Project settings (gear) → Your apps → Web `</>`** → register → copy `firebaseConfig` into an untracked local file such as `public/firebase-config.local.js` (do not commit it). The tracked `public/firebase-config.js` stays blank by design.
 4. Put the project ID in `.firebaserc` instead of `YOUR-FIREBASE-PROJECT-ID`.
 
 ## 2. Turn on mobile number + OTP login (Firebase Authentication)
@@ -141,11 +141,27 @@ Live at `https://YOUR-PROJECT-ID.web.app`. Always deploy `firestore` too: the ru
 
 1. **Publish prices.** The console shows "Prices are not published yet" → **Publish the default prices** (or edit them under **Prices & rules** → Save). Until this is done, customers cannot book, because the rules check every booking's price against this list.
 2. **Add the washers.** **Washers → Add a washer to the team**: name, mobile number, area, vehicle → **Add washer**. When that person opens **Washer partner** and signs in with that number and the OTP, they are approved straight away.
-   - Anyone else who signs in to the partner app can apply; they appear under **Needs attention** → **Approve**.
-   - If you also switch on Google login, you can add a washer by Gmail instead.
+   - Anyone else who signs in to the partner app with a mobile OTP can apply; they appear under **Needs attention** → **Approve**.
+   - If you also switch on Google login, invite that Google email from the Owner console before the person applies.
 3. **Pause / Remove** a washer any time. A paused washer can no longer see or accept jobs.
 
+**If this project already has washers:** deploy Hosting and Firestore rules together, then open **Owner console → Washers → Reserve existing numbers** once. This creates one phone claim per existing mobile number. If the page flags duplicate accounts, keep the account with the active job. When the extra account has no open job, click **Merge into ...** twice to move its completed booking history to the kept account and remove the extra record. The merge refuses to run while that account has an open job. A washer with booking history cannot be removed directly.
+
+The owner washer table shows one row for accounts sharing a mobile number when only one account has an active job. It shows a **Merge extra account** action beside the kept washer. If two duplicate accounts both have active jobs, both rows remain visible until those jobs finish. Only the account named in the mobile-number claim can go online or accept new jobs; existing assigned jobs can still be completed.
+
+New washer applications create their phone claim and washer record in one Firestore transaction, so the same number cannot register twice. The form also catches duplicate full names for owner review. Customers choose a car model from the list (or enter an unlisted make and model) and enter a plate in a standard Indian or BH format. The app checks the format; it does not verify registration ownership against an RTO database.
+
+Existing bookings with a missing or badly formatted plate appear under **Bookings → Check car details**. Review those with the customer; an open booking can be cancelled from the Owner console. The app does not replace a customer's old data with invented values.
+
 What the owner sees: KPIs (today's revenue and the business's share, bookings, washers online, waiting jobs), a live map of washers and open bookings, a live activity feed ("Ravi accepted GG-1042 for Priya", "Ravi left for Koramangala", "started washing", "finished · ₹649 · ★★★★★"), a customer list (mobile, usual area, bookings, total spent, wash in progress), a washer list (who is on which job right now, washes, rating, earnings), and every booking with full details, timeline, reassign and cancel.
+
+The Customers list groups accounts that have the same normalized mobile number into one visible contact. It combines their booking totals and keeps the account records and booking documents intact. A customer without a valid mobile number is grouped only when the email matches.
+
+Returning with the same Google account in the same Firebase project gives the same Firebase user ID, so its Firestore bookings load again. The last car can also be restored from the account's cloud profile or booking history on another device. A separate Phone OTP account has a different user ID; its bookings require an explicit account-linking or migration flow before they can appear under Google sign-in.
+
+For real map tiles, pickup coordinates, washer GPS and road routes, follow [MAPS_SETUP.md](MAPS_SETUP.md). The current maps are illustrations based on area centres.
+
+For the staging workflow, load checks and production sequence, follow [RELEASE_TESTING.md](RELEASE_TESTING.md).
 
 ### How the data is protected
 

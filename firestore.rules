@@ -19,6 +19,17 @@ service cloud.firestore {
         && uid() in get(/databases/$(database)/documents/config/admins).data.uids;
     }
     function wid() { return 'w_' + uid(); }
+    function ownPhone() { return getAfter(/databases/$(database)/documents/users/$(uid())).data.phone; }
+    function registeredWasherPhone() {
+      let raw = get(/databases/$(database)/documents/users/$(uid())).data.get('phone', '').replace('[^0-9]', '');
+      return raw.matches('^91[6-9][0-9]{9}$') ? raw.replace('^91', '') : raw;
+    }
+    function ownsWasherPhone() {
+      let phone = registeredWasherPhone();
+      return phone.matches('^[6-9][0-9]{9}$')
+        && exists(/databases/$(database)/documents/washerPhones/$(phone))
+        && get(/databases/$(database)/documents/washerPhones/$(phone)).data.washerId == wid();
+    }
     function approvedWasher() {
       return signedIn() && exists(/databases/$(database)/documents/washers/$(wid()))
         && get(/databases/$(database)/documents/washers/$(wid())).data.status == 'approved';
@@ -49,7 +60,9 @@ service cloud.firestore {
       allow create: if isAdmin() || (signedIn() && uid() == userId
         && request.resource.data.role in ['customer', 'washer']);
       allow update: if isAdmin() || (signedIn() && uid() == userId
-        && request.resource.data.role == resource.data.role);
+        && request.resource.data.role == resource.data.role
+        && (!exists(/databases/$(database)/documents/washers/$(wid()))
+          || request.resource.data.phone == resource.data.phone));
       allow delete: if isAdmin();
     }
 
@@ -59,17 +72,40 @@ service cloud.firestore {
         || key == request.auth.token.get('email', '').lower());
     }
 
+    // A phone can belong to only one washer. The washer and phone claim are
+    // created in the same transaction; the owner can reserve legacy numbers.
+    match /washerPhones/{phone} {
+      allow get: if isAdmin() || (signedIn()
+        && (request.auth.token.get('phone_number', '') == '+91' + phone || invited()
+          || resource.data.ownerId == uid()));
+      allow list: if isAdmin();
+      allow create: if isAdmin() || (signedIn()
+        && phone.matches('^[6-9][0-9]{9}$')
+        && request.resource.data.keys().hasOnly(['phone', 'washerId', 'ownerId', 'createdAt'])
+        && request.resource.data.phone == phone
+        && request.resource.data.ownerId == uid()
+        && request.resource.data.washerId == wid()
+        && (request.auth.token.get('phone_number', '') == '+91' + phone || invited())
+        && getAfter(/databases/$(database)/documents/washers/$(wid())).data.ownerId == uid()
+        && ownPhone() == phone);
+      allow update, delete: if isAdmin();
+    }
+
     match /washers/{id} {
       allow read: if signedIn();
       allow create: if isAdmin() || (signedIn() && id == wid()
         && request.resource.data.ownerId == uid()
         && request.resource.data.online == false
+        && ownPhone() is string
+        && ownPhone().matches('^[6-9][0-9]{9}$')
+        && getAfter(/databases/$(database)/documents/washerPhones/$(ownPhone())).data.washerId == id
+        && getAfter(/databases/$(database)/documents/washerPhones/$(ownPhone())).data.ownerId == uid()
         && request.resource.data.keys().hasOnly(['name', 'area', 'vehicle', 'status', 'online', 'joinedAt', 'ownerId', 'lastSeen'])
         && (request.resource.data.status == 'pending' || (request.resource.data.status == 'approved' && invited())));
-      // A washer can only switch online/offline and fix their name or vehicle. Approve, pause, area: owner only.
+      // A washer can only switch online/offline and change their vehicle. Identity and approval: owner only.
       allow update: if isAdmin() || (signedIn() && resource.data.ownerId == uid()
-        && changed().hasOnly(['online', 'lastSeen', 'name', 'vehicle'])
-        && (request.resource.data.online == false || resource.data.status == 'approved'));
+        && changed().hasOnly(['online', 'lastSeen', 'vehicle'])
+        && (request.resource.data.online == false || (resource.data.status == 'approved' && ownsWasherPhone())));
       allow delete: if isAdmin();
     }
 
@@ -88,6 +124,10 @@ service cloud.firestore {
         && request.resource.data.washerId == null
         && request.resource.data.rating == null
         && request.resource.data.pay in ['cash', 'upi', 'online']
+        && request.resource.data.carModel is string
+        && request.resource.data.carModel.size() >= 4 && request.resource.data.carModel.size() <= 40
+        && request.resource.data.plate is string
+        && request.resource.data.plate.matches('^([A-Z]{2} (0[1-9]|[1-9][0-9]) [A-Z]{1,3} ([1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[1-9])|[0-9]{2} BH ([1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[1-9]) [A-Z]{1,2})$')
         && request.resource.data.keys().hasOnly(['code', 'customerId', 'customerName', 'carType', 'carColor', 'carModel', 'plate', 'pkg', 'pkgName', 'mins',
              'price', 'area', 'date', 'slot', 'pay', 'status', 'washerId', 'createdAt', 'updatedAt', 't_requested', 'rating'])
         && request.resource.data.price == get(/databases/$(database)/documents/settings/pricing).data.priceTable[request.resource.data.pkg][request.resource.data.carType]);
@@ -103,7 +143,7 @@ service cloud.firestore {
                && changed().hasOnly(['rating', 'updatedAt']))
           || (request.resource.data.lastMsgRole == 'customer' && changed().hasOnly(['lastMsgAt', 'lastMsgRole']))))
         // approved washer: claim an open job (only while nobody else has it)
-        || (approvedWasher() && moves('requested', 'accepted') && resource.data.washerId == null
+        || (approvedWasher() && ownsWasherPhone() && moves('requested', 'accepted') && resource.data.washerId == null
              && request.resource.data.washerId == wid()
              && changed().hasOnly(['washerId', 'status', 't_accepted', 'updatedAt']))
         // assigned washer: release, start the trip, start the wash with the right code, finish
@@ -125,8 +165,13 @@ service cloud.firestore {
           || (signedIn() && booking().customerId == uid())
           || (part == 'details' && signedIn() && booking().washerId == wid() && approvedWasher());
         allow create: if isAdmin() || (signedIn() && booking().customerId == uid() && booking().status == 'requested'
-          && ((part == 'details' && request.resource.data.keys().hasOnly(['phone', 'address'])
-                && request.resource.data.address is string && request.resource.data.address.size() <= 200)
+          && ((part == 'details' && request.resource.data.keys().hasOnly(['phone', 'address', 'latitude', 'longitude'])
+                && request.resource.data.address is string && request.resource.data.address.size() <= 200
+                && (!request.resource.data.keys().hasAny(['latitude', 'longitude'])
+                  || (request.resource.data.keys().hasAll(['latitude', 'longitude'])
+                    && request.resource.data.latitude is number && request.resource.data.longitude is number
+                    && request.resource.data.latitude >= -90 && request.resource.data.latitude <= 90
+                    && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180)))
            || (part == 'otp' && request.resource.data.keys().hasOnly(['code'])
                 && request.resource.data.code is string && request.resource.data.code.matches('^[0-9]{4}$'))));
         allow update, delete: if isAdmin();

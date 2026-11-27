@@ -1,5 +1,10 @@
 node_modules/
+.expo/
+dist/
+build/
 functions/.env
 .env
+.env.local
 *.log
 .firebase/
+public/firebase-config.local.js

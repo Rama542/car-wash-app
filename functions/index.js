@@ -38,6 +38,8 @@ exports.createRazorpayOrder = onCall({secrets: [RAZORPAY_KEY_ID, RAZORPAY_KEY_SE
   const listed = settings.priceTable && settings.priceTable[b.pkg] && settings.priceTable[b.pkg][b.carType];
   if (listed == null) throw new HttpsError('failed-precondition', 'This package is no longer on the price list.');
   const amount = Math.round(Number(b.price) * 100); // rupees → paise
+  const listedAmount = Math.round(Number(listed) * 100);
+  if (amount !== listedAmount) throw new HttpsError('failed-precondition', 'The booking price does not match the current price list.');
   if (!(amount >= 100 && amount <= 10000000)) throw new HttpsError('failed-precondition', 'This booking has no valid price.');
 
   const rzp = new Razorpay({key_id: RAZORPAY_KEY_ID.value(), key_secret: RAZORPAY_KEY_SECRET.value()});
@@ -86,6 +88,9 @@ exports.createYoupiPayment = onCall({secrets: [YOUPI_MERCHANT_KEY]}, async (req)
   const settings = (await admin.firestore().doc('settings/pricing').get()).data() || {};
   const listed = settings.priceTable && settings.priceTable[b.pkg] && settings.priceTable[b.pkg][b.carType];
   if (listed == null) throw new HttpsError('failed-precondition', 'This package is no longer on the price list.');
+  const bookingAmount = Math.round(Number(b.price) * 100);
+  const listedAmount = Math.round(Number(listed) * 100);
+  if (bookingAmount !== listedAmount) throw new HttpsError('failed-precondition', 'The booking price does not match the current price list.');
   try {
     // No customer is attached on purpose: the gateway would then accept only that exact number in its
     // WhatsApp check, and people whose WhatsApp is on another number could not pay. Who owns the

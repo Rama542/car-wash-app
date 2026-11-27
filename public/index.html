@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0A7C92">
 <meta name="description" content="Doorstep car wash in Bengaluru. Book a slot, a washer comes to your parking spot, pay after the wash.">
-<title>Car Glow</title>
+<title>Clean Ova</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400..800&display=swap">
@@ -14,10 +14,11 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
 <script src="firebase-config.js"></script>
+<script src="firebase-config.local.js"></script>
 </head>
 <body>
 <style>
-/* Car Glow v4 — a native-feeling mobile app for car owners and washers, plus a desktop owner console.
+/* Clean Ova v4 — a native-feeling mobile app for car owners and washers, plus a desktop owner console.
    Signature: glossy recolourable car illustrations, a street-level map with a live route, and a deep blue-to-aqua "rinse" gradient. */
 :root{
   --bg:#F2F5FA; --surface:#FFFFFF; --surface-2:#EDF1F7; --surface-3:#DFE6F0; --ink:#0A1428; --ink-2:#2A3650; --muted:#5D6B83; --line:#E1E7F0;
@@ -211,6 +212,13 @@ legend,.field>span{font:650 11.5px/1.2 var(--f-body);letter-spacing:.08em;text-t
 /* city overview map (owner console) */
 .map-card{position:relative;border-radius:22px;overflow:hidden;background:var(--surface);border:1px solid var(--line)}
 .map{display:block;width:100%;height:auto}
+.google-map{width:100%;height:100%;min-height:100%;background:var(--map-land)}
+.map-card .google-map{height:312px;min-height:312px}
+.booking-map{height:220px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--map-land)}
+.booking-map .google-map{height:100%}
+.booking-map-help{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 14px;color:var(--muted);font-size:12px}
+.map-note{position:absolute;right:10px;bottom:10px;z-index:3;max-width:calc(100% - 20px);padding:7px 10px;border-radius:10px;background:var(--surface);color:var(--ink);box-shadow:var(--sh-1);font:600 11px/1.3 var(--f);pointer-events:none}
+.map-error{display:grid;place-items:center;height:100%;min-height:200px;padding:18px;text-align:center;color:var(--ink);font:600 13px/1.5 var(--f);box-sizing:border-box}
 .map-float{position:absolute;left:12px;top:12px;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:var(--surface);box-shadow:var(--shadow-1);font-size:13px;font-weight:650}
 .live-dot{width:8px;height:8px;border-radius:50%;background:var(--ok);position:relative;flex:none;display:inline-block}
 .live-dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--ok);animation:pulse 1.8s ease-out infinite}
@@ -1048,7 +1056,7 @@ form{display:grid;gap:14px}
 <!-- ================= MOBILE APPS (customer + washer) inside a phone frame on desktop, full screen on phones ================= -->
 <div class="stage" id="stage">
   <aside class="stage-side">
-    <span class="brand lg"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#1557FF"/><path d="M18 7c3.8 4.9 7 8.8 7 12.7a7 7 0 0 1-14 0C11 15.8 14.2 11.9 18 7z" fill="#fff"/><path d="M27.6 6.4l1 2.1 2.1 1-2.1 1-1 2.1-1-2.1-2.1-1 2.1-1z" fill="#FFC24A"/></svg><span><b>Car Glow</b><small>Doorstep car wash · Bengaluru</small></span></span>
+    <span class="brand lg"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#1557FF"/><path d="M18 7c3.8 4.9 7 8.8 7 12.7a7 7 0 0 1-14 0C11 15.8 14.2 11.9 18 7z" fill="#fff"/><path d="M27.6 6.4l1 2.1 2.1 1-2.1 1-1 2.1-1-2.1-2.1-1 2.1-1z" fill="#FFC24A"/></svg><span><b>Clean Ova</b><small>Doorstep car wash · Bengaluru</small></span></span>
     <h1>One platform,<br>three connected apps.</h1>
     <p class="muted">Car owners book and track their washer live. Washers accept jobs near them. The owner sees every booking, customer and washer as it happens.</p>
     <div class="side-links">
@@ -1070,7 +1078,7 @@ form{display:grid;gap:14px}
       <div class="splash">
         <div class="bubbles" id="bubbles" data-n="22" aria-hidden="true"></div>
         <div class="pad splash-in">
-          <span class="brand light"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#1557FF"/><path d="M18 7c3.8 4.9 7 8.8 7 12.7a7 7 0 0 1-14 0C11 15.8 14.2 11.9 18 7z" fill="#fff"/><path d="M27.6 6.4l1 2.1 2.1 1-2.1 1-1 2.1-1-2.1-2.1-1 2.1-1z" fill="#FFC24A"/></svg><b>Car Glow</b></span>
+          <span class="brand light"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#1557FF"/><path d="M18 7c3.8 4.9 7 8.8 7 12.7a7 7 0 0 1-14 0C11 15.8 14.2 11.9 18 7z" fill="#fff"/><path d="M27.6 6.4l1 2.1 2.1 1-2.1 1-1 2.1-1-2.1-2.1-1 2.1-1z" fill="#FFC24A"/></svg><b>Clean Ova</b></span>
           <h1 class="splash-h">Showroom shine,<br>right where you park.</h1>
           <p class="splash-p">Doorstep car wash across 13 areas of Bengaluru. Pay after the wash.</p>
         </div>
@@ -1134,11 +1142,11 @@ form{display:grid;gap:14px}
               <div id="ch-live" class="live-list"></div>
               <section><div class="sec-head"><h2>Choose your wash</h2></div><div class="svc-list" id="ch-svc"></div></section>
               <section><div class="sec-head"><h2>Washers near you</h2></div><div class="near-card" id="ch-near"></div></section>
-              <section><div class="sec-head"><h2>Why Car Glow</h2></div>
+              <section><div class="sec-head"><h2>Why Clean Ova</h2></div>
                 <div class="hscroll">
                   <div class="promise"><span class="p-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1.2"/></svg></span><b>Pay after the wash</b><span>Cash or UPI once you have seen the result.</span></div>
                   <div class="promise"><span class="p-ico g"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l2 2M15 8l2 2"/></svg></span><b>Your start code</b><span>The washer starts only after you share a 4-digit code.</span></div>
-                  <div class="promise"><span class="p-ico a"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span><b>Approved partners</b><span>Every washer is approved by the Car Glow owner.</span></div>
+                  <div class="promise"><span class="p-ico a"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span><b>Approved partners</b><span>Every washer is approved by the Clean Ova owner.</span></div>
                   <div class="promise"><span class="p-ico v"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></span><b>Live tracking</b><span>See your washer ride over and the wash progress.</span></div>
                 </div></section>
             </div>
@@ -1165,8 +1173,9 @@ form{display:grid;gap:14px}
               <div class="car-stage"><div class="car-art" id="w-car-art"></div><span class="floor"></span><span class="cs-label" id="w-color-name"></span></div>
               <div class="tiles" id="w-car" role="radiogroup" aria-label="Car type"></div>
               <fieldset class="m-field"><legend>Colour</legend><div class="swatches" id="w-color" role="radiogroup" aria-label="Car colour"></div></fieldset>
-              <label class="m-field"><span>Car model</span><input id="w-model" placeholder="e.g. Maruti Swift" autocomplete="off" maxlength="40"></label>
-              <label class="m-field"><span>Number plate</span><span class="plate-field"><span class="ind"><i></i>IND</span><input id="w-plate" placeholder="KA 03 MN 4521" autocomplete="off" maxlength="14" spellcheck="false"></span></label>
+              <label class="m-field"><span>Car model</span><select id="w-model" required aria-describedby="w-model-hint"></select><small class="muted" id="w-model-hint">Choose the model that matches your car type. Select Other if it is not listed.</small></label>
+              <label class="m-field" id="w-model-other-wrap" hidden><span>Make and model on your registration card</span><input id="w-model-other" autocomplete="off" maxlength="40" placeholder="e.g. Ford EcoSport"></label>
+              <label class="m-field"><span>Number plate</span><span class="plate-field"><span class="ind"><i></i>IND</span><input id="w-plate" placeholder="KA 03 MN 4521" autocomplete="off" autocapitalize="characters" maxlength="17" spellcheck="false" required aria-describedby="w-plate-hint"></span><small class="muted" id="w-plate-hint">Enter the registration shown on your car, such as KA 03 MN 4521 or 22 BH 1234 AA. Format is checked; registration ownership is not verified.</small></label>
             </div>
             <div class="wiz-step" data-step="1" hidden>
               <div class="pkg-list" id="w-pkg" role="radiogroup" aria-label="Package"></div>
@@ -1174,6 +1183,8 @@ form{display:grid;gap:14px}
             <div class="wiz-step" data-step="2" hidden>
               <label class="m-field"><span>Area</span><span class="input-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg><select id="w-area"></select></span></label>
               <p class="near-note" id="w-near"></p>
+              <div class="booking-map"><div class="google-map" id="w-map" role="application" aria-label="Choose your car parking location on the map"></div></div>
+              <div class="booking-map-help"><span id="w-map-status" role="status">Tap the map to mark your car. You can also enter the address below.</span><button class="btn sm" id="w-map-location" type="button">Use my location</button></div>
               <label class="m-field"><span>Where is the car parked?</span><textarea id="w-address" rows="2" maxlength="200" placeholder="Flat / gate, basement level, slot number, landmark"></textarea></label>
               <fieldset class="m-field"><legend>Day</legend><div class="date-row" id="w-day" role="radiogroup" aria-label="Day"></div></fieldset>
               <fieldset class="m-field"><legend>Time slot</legend><div class="slots" id="w-slot" role="radiogroup" aria-label="Time slot"></div></fieldset>
@@ -1255,9 +1266,9 @@ form{display:grid;gap:14px}
     <div class="overlay-bg sheet-wrap" id="upi" hidden>
       <section class="upi-sheet" role="dialog" aria-modal="true" aria-labelledby="upi-title">
         <header class="upi-head"><span class="grab" aria-hidden="true"></span>
-          <div class="upi-brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#1557FF"/><path d="M18 7c3.8 4.9 7 8.8 7 12.7a7 7 0 0 1-14 0C11 15.8 14.2 11.9 18 7z" fill="#fff"/><path d="M27.6 6.4l1 2.1 2.1 1-2.1 1-1 2.1-1-2.1-2.1-1 2.1-1z" fill="#FFC24A"/></svg><div><b id="upi-title">Car Glow</b><small>UPI checkout · demo, no money moves</small></div>
+          <div class="upi-brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#1557FF"/><path d="M18 7c3.8 4.9 7 8.8 7 12.7a7 7 0 0 1-14 0C11 15.8 14.2 11.9 18 7z" fill="#fff"/><path d="M27.6 6.4l1 2.1 2.1 1-2.1 1-1 2.1-1-2.1-2.1-1 2.1-1z" fill="#FFC24A"/></svg><div><b id="upi-title">Clean Ova</b><small>UPI checkout · demo, no money moves</small></div>
             <button class="glass-btn" type="button" data-act="upi-close" aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-          <div class="upi-band">Pay Car Glow directly by UPI · no extra charge</div></header>
+          <div class="upi-band">Pay Clean Ova directly by UPI · no extra charge</div></header>
         <div class="upi-main">
           <div id="upi-body" class="upi-body">
             <div class="upi-amt"><div><small id="upi-for"></small><b id="upi-amt">₹0</b></div><span class="upi-timer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span id="upi-timer">5:00</span></span></div>
@@ -1282,7 +1293,7 @@ form{display:grid;gap:14px}
 <div class="console-wrap" id="console-wrap" hidden>
 <section class="console" id="scr-admin">
   <aside class="side">
-    <a class="brand" href="#" data-nav="a:overview" aria-label="Overview"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#1557FF"/><path d="M18 7c3.8 4.9 7 8.8 7 12.7a7 7 0 0 1-14 0C11 15.8 14.2 11.9 18 7z" fill="#fff"/><path d="M27.6 6.4l1 2.1 2.1 1-2.1 1-1 2.1-1-2.1-2.1-1 2.1-1z" fill="#FFC24A"/></svg><span><b>Car Glow</b><small>Owner console</small></span></a>
+    <a class="brand" href="#" data-nav="a:overview" aria-label="Overview"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#1557FF"/><path d="M18 7c3.8 4.9 7 8.8 7 12.7a7 7 0 0 1-14 0C11 15.8 14.2 11.9 18 7z" fill="#fff"/><path d="M27.6 6.4l1 2.1 2.1 1-2.1 1-1 2.1-1-2.1-2.1-1 2.1-1z" fill="#FFC24A"/></svg><span><b>Clean Ova</b><small>Owner console</small></span></a>
     <nav class="side-nav" id="a-nav" aria-label="Console sections"></nav>
     <div class="side-foot"><span class="avatar" id="a-av">?</span><div><b id="a-name">Owner</b><span class="small muted" id="a-sub">Owner</span></div><button class="icon-btn" type="button" data-act="sign-out" aria-label="Sign out"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/></svg></button></div>
   </aside>
@@ -1454,11 +1465,142 @@ const AREAS = [
 ];
 const AREA = Object.fromEntries(AREAS.map(a => [a.id, a]));
 const areaName = id => (AREA[id] && AREA[id].name) || 'Unknown area';
+const mapPoint = data => {
+  if (!data || data.latitude == null || data.longitude == null || data.latitude === '' || data.longitude === '') return null;
+  const lat = Number(data.latitude), lng = Number(data.longitude);
+  return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 ? {lat, lng} : null;
+};
+let bookingPin = null;
+let googleMapsPromise = null;
+function loadGoogleMaps() {
+  if (googleMapsPromise) return googleMapsPromise;
+  const key = String(window.GG_MAPS_API_KEY || '').trim();
+  if (!key) return Promise.reject(new Error('Add a Google Maps website key to firebase-config.local.js.'));
+  googleMapsPromise = new Promise((resolve, reject) => {
+    let done = false;
+    const finish = (err) => {
+      if (done) return;
+      done = true; clearTimeout(timer);
+      if (err) reject(err); else resolve(window.google.maps);
+    };
+    const timer = setTimeout(() => finish(new Error('Google Maps timed out. Check your connection.')), 20000);
+    window.__ggMapsLoaded = () => window.google && window.google.maps && window.google.maps.Map
+      ? finish() : finish(new Error('Google Maps did not initialize.'));
+    window.gm_authFailure = () => {
+      const message = 'Google Maps rejected this key. Check billing, Maps JavaScript API, and allowed website addresses.';
+      document.querySelectorAll('.google-map').forEach(el => { el.innerHTML = `<div class="map-error">${message}</div>`; });
+      finish(new Error(message));
+    };
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&loading=async&v=weekly&callback=__ggMapsLoaded';
+    script.onerror = () => finish(new Error('Google Maps could not load. Check your connection and API restrictions.'));
+    document.head.appendChild(script);
+  });
+  return googleMapsPromise;
+}
+function showGoogleMap(id, areaId, overview = false, point = null) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const area = AREA[areaId] || AREA.koramangala;
+  const pin = mapPoint(point), key = area.id + ':' + (pin ? pin.lat + ',' + pin.lng : '') + ':' + overview;
+  if (el.__ggKey === key && el.__ggMap) return;
+  el.__ggKey = key;
+  el.__ggMap = null;
+  el.innerHTML = '<div class="map-error">Loading Google Maps…</div>';
+  loadGoogleMaps().then(maps => {
+    if (!el.isConnected || el.__ggKey !== key) return;
+    const center = pin || (overview ? {lat: 12.9716, lng: 77.5946} : {lat: area.lat, lng: area.lng});
+    const map = new maps.Map(el, {
+      center, zoom: overview ? 11 : 15, mapTypeControl: false,
+      streetViewControl: false, fullscreenControl: false, gestureHandling: 'cooperative'
+    });
+    el.__ggMap = map;
+    if (pin) new maps.Marker({map, position: pin, title: 'Car parking location'});
+    (overview ? AREAS : pin ? [] : [area]).forEach(a => new maps.Circle({
+      map, center: {lat: a.lat, lng: a.lng}, radius: overview ? 650 : 140,
+      strokeColor: '#1557FF', strokeOpacity: .9, strokeWeight: 2,
+      fillColor: '#1557FF', fillOpacity: .12, clickable: false
+    }));
+  }).catch(err => {
+    if (el.isConnected && el.__ggKey === key) el.innerHTML = `<div class="map-error">${esc(err.message)}</div>`;
+  });
+}
+function setBookingPin(point) {
+  const pin = mapPoint({latitude: point.lat, longitude: point.lng});
+  if (!pin) return;
+  bookingPin = {latitude: pin.lat, longitude: pin.lng};
+  const el = document.getElementById('w-map'), map = el && el.__ggMap;
+  if (map && window.google?.maps) {
+    if (!el.__ggMarker) {
+      el.__ggMarker = new google.maps.Marker({map, position: pin, draggable: true, title: 'Your car parking location'});
+      el.__ggMarker.addListener('dragend', event => setBookingPin({lat: event.latLng.lat(), lng: event.latLng.lng()}));
+    } else el.__ggMarker.setPosition(pin);
+    map.panTo(pin); map.setZoom(17);
+  }
+  const status = document.getElementById('w-map-status');
+  if (status) status.textContent = 'Parking pin selected. Drag it if needed, then add flat or gate details below.';
+}
+function renderBookingMap() {
+  const el = document.getElementById('w-map');
+  if (!el || S.step !== 2) return;
+  const area = AREA[$('#w-area').value] || AREA.koramangala;
+  if (el.__ggMap) {
+    if (!bookingPin) { el.__ggMarker?.setMap(null); el.__ggMarker = null; el.__ggMap.setCenter({lat: area.lat, lng: area.lng}); el.__ggMap.setZoom(15); }
+    return;
+  }
+  el.innerHTML = '<div class="map-error">Loading Google Maps...</div>';
+  loadGoogleMaps().then(maps => {
+    if (!el.isConnected || S.step !== 2) return;
+    const selectedArea = AREA[$('#w-area').value] || area;
+    const map = new maps.Map(el, {center: {lat: selectedArea.lat, lng: selectedArea.lng}, zoom: 15, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, gestureHandling: 'cooperative'});
+    el.__ggMap = map;
+    map.addListener('click', event => setBookingPin({lat: event.latLng.lat(), lng: event.latLng.lng()}));
+    if (bookingPin) setBookingPin({lat: bookingPin.latitude, lng: bookingPin.longitude});
+  }).catch(error => { if (el.isConnected) el.innerHTML = `<div class="map-error">${esc(error.message)}</div>`; });
+}
 function km(a, b) { const R = 6371, r = x => x * Math.PI / 180; const dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
 const dist = (a, b) => (AREA[a] && AREA[b]) ? km(AREA[a], AREA[b]) : 99;
 const CAR_TYPES = [{id:'hatch', name:'Hatchback', eg:'Swift, i20'}, {id:'sedan', name:'Sedan', eg:'City, Verna'}, {id:'suv', name:'SUV / MUV', eg:'Creta, Innova'}];
 const carName = id => (CAR_TYPES.find(c => c.id === id) || {name: id}).name;
+const OTHER_MODEL = 'Other / not listed';
+const CAR_MODELS = {
+  hatch: ['Honda Jazz', 'Hyundai Grand i10 Nios', 'Hyundai i20', 'Maruti Suzuki Alto K10', 'Maruti Suzuki Baleno', 'Maruti Suzuki Celerio', 'Maruti Suzuki Ignis', 'Maruti Suzuki S-Presso', 'Maruti Suzuki Swift', 'Maruti Suzuki WagonR', 'MG Comet EV', 'Nissan Micra', 'Renault Kwid', 'Tata Altroz', 'Tata Tiago', 'Toyota Glanza', 'Volkswagen Polo'],
+  sedan: ['Honda Amaze', 'Honda City', 'Hyundai Aura', 'Hyundai Verna', 'Maruti Suzuki Ciaz', 'Maruti Suzuki Dzire', 'Skoda Slavia', 'Tata Tigor', 'Toyota Camry', 'Toyota Etios', 'Volkswagen Virtus'],
+  suv: ['Honda Elevate', 'Hyundai Alcazar', 'Hyundai Creta', 'Hyundai Exter', 'Hyundai Venue', 'Jeep Compass', 'Kia Carens', 'Kia Seltos', 'Kia Sonet', 'Mahindra Bolero', 'Mahindra Scorpio', 'Mahindra Thar', 'Mahindra XUV 3XO', 'Mahindra XUV700', 'Maruti Suzuki Brezza', 'Maruti Suzuki Ertiga', 'Maruti Suzuki Fronx', 'Maruti Suzuki Grand Vitara', 'Maruti Suzuki XL6', 'MG Hector', 'Nissan Magnite', 'Renault Kiger', 'Tata Harrier', 'Tata Nexon', 'Tata Punch', 'Tata Safari', 'Toyota Fortuner', 'Toyota Innova', 'Toyota Urban Cruiser Hyryder']
+};
+const modelsFor = type => [...(CAR_MODELS[type] || []), OTHER_MODEL];
+function renderCarModels(type, preferred) {
+  const select = $('#w-model');
+  const models = modelsFor(type);
+  const chosen = models.includes(preferred) ? preferred : '';
+  select.innerHTML = '<option value="">Select your car model</option>' + models.map(model => `<option value="${esc(model)}"${model === chosen ? ' selected' : ''}>${esc(model)}</option>`).join('');
+  toggleOtherModel();
+}
+function toggleOtherModel() {
+  const other = $('#w-model').value === OTHER_MODEL;
+  $('#w-model-other-wrap').hidden = !other;
+  $('#w-model-other').required = other;
+  if (!other) $('#w-model-other').value = '';
+}
+const chosenCarModel = () => $('#w-model').value === OTHER_MODEL ? $('#w-model-other').value.trim().replace(/\s+/g, ' ') : $('#w-model').value;
+function validCarModel(type) {
+  const choice = $('#w-model').value;
+  if (choice !== OTHER_MODEL) return (CAR_MODELS[type] || []).includes(choice);
+  const model = chosenCarModel();
+  return model.length <= 40 && /^[A-Za-z][A-Za-z0-9 .&/-]{3,39}$/.test(model) && model.split(' ').filter(Boolean).length >= 2;
+}
+function formatPlate(value) {
+  const raw = String(value || '').trim().toUpperCase();
+  if (!/^[A-Z0-9 -]+$/.test(raw)) return '';
+  const compact = raw.replace(/[ -]/g, '');
+  const regular = compact.match(/^([A-Z]{2})(\d{2})([A-Z]{1,3})(\d{4})$/);
+  if (regular && regular[2] !== '00' && regular[4] !== '0000') return `${regular[1]} ${regular[2]} ${regular[3]} ${regular[4]}`;
+  const bharat = compact.match(/^(\d{2})(BH)(\d{4})([A-Z]{1,2})$/);
+  if (bharat && bharat[3] !== '0000') return `${bharat[1]} BH ${bharat[3]} ${bharat[4]}`;
+  return '';
+}
 const SLOTS = ['7–9 AM', '9–11 AM', '11 AM–1 PM', '3–5 PM', '5–7 PM'];
 const DEFAULT_PRICING = {washerShare: 70, radiusKm: 7, packages: [
   {id:'foam', name:'Exterior foam wash', note:'Foam, rinse, tyre shine', mins:30, hatch:299, sedan:349, suv:399},
@@ -1479,7 +1621,7 @@ const S = {
   canEdit: false, isAdmin: false, readOnly: false, payOnline: false,
   portal: null, pendingPortal: 'customer', pendingPortalChosen: false, screen: null, drawerId: null,
   pricing: normalizePricing(null), pricingExists: false,
-  washers: [], bookings: [], users: [], invites: [], loaded: false, reqB: [], mineB: [],
+  washers: [], bookings: [], users: [], invites: [], phoneClaims: [], loaded: false, reqB: [], mineB: [],
   cPage: 'home', wPage: 'jobs', trackId: null, jobId: null, area: null, baseUid: null, aView: 'overview', aFilter: 'open', aSearch: '',
   step: 0, priv: {}, privSubs: {}, unsubs: [], wSubKey: null, wSubs: [],
   chat: null, dirty: new Set(), seen: new Set(), counters: {}
@@ -1499,6 +1641,15 @@ const priceOf = (pkg, car) => { const p = pkgById(pkg); return p ? (p[car] || 0)
 const washerOf = b => S.washers.find(w => w.id === b.washerId);
 const washerDocId = () => 'w_' + safeSeg(S.uid || 'anon');
 const myWasher = () => S.washers.find(w => w.id === washerDocId());
+const washerNameKey = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-IN');
+const washerPhoneKey = value => {
+  const digits = String(value || '').replace(/\D/g, '');
+  return digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+};
+const washerPhone = w => washerPhoneKey(w.phone || ((S.users.find(u => u.id === w.ownerId) || {}).phone));
+const washerPhoneLabel = value => { const phone = washerPhoneKey(value); return /^[6-9]\d{9}$/.test(phone) ? '+91 ' + phone.slice(0, 5) + ' ' + phone.slice(5) : '—'; };
+const otherWasherWithName = (name, id) => S.washers.find(w => !w.sample && w.id !== id && washerNameKey(w.name) === washerNameKey(name));
+const otherWasherWithPhone = (phone, id) => S.washers.find(w => !w.sample && w.id !== id && washerPhone(w) === phone);
 function localId() { let id = ls.get('gg-uid', null); if (!id) { id = 'd_' + rid(); ls.set('gg-uid', id); } return id; }
 
 /* ================= this-browser demo store (same API shape as the live database) ================= */
@@ -1550,9 +1701,17 @@ async function claimCloud(id, patch) {
   await ref.update(patch); return true;
 }
 async function claimFirebase(id, patch) {
+  if (!await hasMyWasherPhoneClaim()) throw {code: 'duplicate-phone'};
   const ref = DB.doc('bookings/' + id);
   return DB.runTransaction(async t => { const s = await t.get(ref); const b = s.exists ? s.data() : null;
     if (!b || b.washerId || b.status !== 'requested') return false; t.update(ref, patch); return true; });
+}
+async function hasMyWasherPhoneClaim() {
+  if (S.mode !== 'firebase') return true;
+  const phone = washerPhoneKey((S.meDoc || {}).phone || S.me.phone);
+  if (!/^[6-9]\d{9}$/.test(phone)) return false;
+  try { const claim = await DB.doc('washerPhones/' + phone).get(); return claim.exists && claim.data().washerId === washerDocId(); }
+  catch (e) { return false; }
 }
 async function claimLocal(id, patch) {
   const ref = DB.doc('bookings/' + id); const s = await ref.get(); const b = s.data();
@@ -1738,7 +1897,7 @@ function setDemoUser(phone) { S.uid = 'ph_91' + phone; S.me = {name: '', phone, 
 function showSms(code) {
   if (S.screen !== 'login') return;
   const el = $('#sms');
-  $('#sms-text').textContent = code + ' is your Car Glow verification code. Do not share it with anyone.';
+  $('#sms-text').textContent = code + ' is your Clean Ova verification code. Do not share it with anyone.';
   el.dataset.code = code; el.hidden = true; void el.offsetWidth; el.hidden = false;
   clearTimeout(smsTimer); smsTimer = setTimeout(hideSms, 20000);
 }
@@ -1773,7 +1932,7 @@ async function enterPortal(p) {
   if (!DB) { toast('Still connecting. Try again in a moment.', 'warn'); return; }
   stopAllSubs();
   S.portal = p; ls.set('gg-portal', p);
-  S.loaded = false; S.washers = []; S.bookings = []; S.users = []; S.invites = []; S.priv = {}; S.reqB = []; S.mineB = [];
+  S.loaded = false; S.washers = []; S.bookings = []; S.users = []; S.invites = []; S.phoneClaims = []; S.priv = {}; S.reqB = []; S.mineB = [];
   if (p === 'admin') {
     S.isAdmin = await checkAdmin();
     if (!S.isAdmin) { renderBlockedAdmin(); return; }
@@ -1781,7 +1940,7 @@ async function enterPortal(p) {
   }
   if (p === 'washer') {
     S.jobId = null; showScreen('washer'); showPage('w', 'jobs', true);
-    subscribeCommon(); await ensureUser('washer'); await autoClaimInvite(); renderAll(); return;
+    subscribeCommon(); await ensureUser('washer'); renderAll(); return;
   }
   S.trackId = null; resetWizard(); showScreen('customer'); showPage('c', 'home', true);
   subscribeCommon(); await ensureUser('customer'); subscribeCustomer(); prefillCustomer(); renderAll();
@@ -1818,23 +1977,6 @@ async function ensureUser(role) {
     else { S.meDoc = {role, name: S.me.name || '', phone: S.me.phone || '', email: S.me.email || '', createdAt: now(), lastLoginAt: now()}; if (!S.readOnly) await ref.set(S.meDoc); }
   } catch (e) { console.warn('profile', e); }
 }
-async function autoClaimInvite() {
-  try { const s = await DB.doc('washers/' + washerDocId()).get(); if (s.exists) return; } catch (e) { return; }
-  const keys = [];
-  if (S.me.phone) keys.push('+91' + S.me.phone);
-  if (S.me.email) keys.push(S.me.email);
-  for (const k of keys) {
-    try {
-      const inv = await DB.doc('staffInvites/' + safeSeg(k)).get();
-      if (inv.exists) {
-        const d = inv.data();
-        await DB.doc('washers/' + washerDocId()).set({name: d.name || S.me.name || 'Washer', area: AREA[d.area] ? d.area : 'koramangala', vehicle: d.vehicle || 'Scooter', status: 'approved', online: false, joinedAt: now(), ownerId: S.uid});
-        toast('Welcome to the team, ' + (firstName(d.name) || 'partner') + '!'); return;
-      }
-    } catch (e) {}
-  }
-}
-
 /* ================= subscriptions ================= */
 function stopAllSubs() {
   S.unsubs.forEach(f => { try { f(); } catch (e) {} }); S.unsubs = [];
@@ -1871,14 +2013,26 @@ function syncWasherSubs() {
   S.wSubs.push(DB.collection('bookings').where('washerId', '==', me.id).onSnapshot(q => { S.mineB = q.docs.map(d => Object.assign({id: d.id}, d.data())); merge(); }, onSubErr));
 }
 function subscribeAdmin() {
-  S.unsubs.push(DB.collection('bookings').orderBy('createdAt', 'desc').limit(500).onSnapshot(q => { S.bookings = q.docs.map(d => Object.assign({id: d.id}, d.data())); S.loaded = true; renderAll(); }, onSubErr));
+  let recent = [], active = [];
+  const combine = () => { const byId = new Map(); recent.concat(active).forEach(b => byId.set(b.id, b));
+    S.bookings = Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt); renderAll(); };
+  S.unsubs.push(DB.collection('bookings').orderBy('createdAt', 'desc').limit(500).onSnapshot(q => {
+    recent = q.docs.map(d => Object.assign({id: d.id}, d.data())); S.loaded = true; combine();
+  }, onSubErr));
+  S.unsubs.push(DB.collection('bookings').where('status', 'in', OPEN).onSnapshot(q => {
+    active = q.docs.map(d => Object.assign({id: d.id}, d.data())); combine();
+  }, onSubErr));
   S.unsubs.push(DB.collection('users').onSnapshot(q => { S.users = q.docs.map(d => Object.assign({id: d.id}, d.data())); renderAll(); }, onSubErr));
   S.unsubs.push(DB.collection('staffInvites').onSnapshot(q => { S.invites = q.docs.map(d => Object.assign({id: d.id}, d.data())); renderAll(); }, onSubErr));
+  if (S.mode === 'firebase') S.unsubs.push(DB.collection('washerPhones').onSnapshot(q => { S.phoneClaims = q.docs.map(d => Object.assign({id: d.id}, d.data())); renderAll(); }, onSubErr));
 }
 /* private parts of a booking: start code for the customer, address + mobile for the assigned washer */
 function syncPrivSubs() {
   const need = new Set();
-  if (S.portal === 'customer') S.bookings.filter(b => b.status === 'accepted' || b.status === 'ontheway').forEach(b => need.add(b.id + '/otp'));
+  if (S.portal === 'customer') {
+    S.bookings.filter(b => b.status === 'accepted' || b.status === 'ontheway').forEach(b => need.add(b.id + '/otp'));
+    S.bookings.filter(b => OPEN.includes(b.status)).forEach(b => need.add(b.id + '/details'));
+  }
   if (S.portal === 'washer') { const me = myWasher(); if (me) S.bookings.filter(b => b.washerId === me.id && ACTIVE.includes(b.status)).forEach(b => need.add(b.id + '/details')); }
   for (const k of Object.keys(S.privSubs)) if (!need.has(k)) { try { S.privSubs[k](); } catch (e) {} delete S.privSubs[k]; }
   for (const k of need) if (!S.privSubs[k]) {
@@ -1897,6 +2051,11 @@ async function write(fn, okMsg) {
     const code = e && e.code;
     if (code === 'taken') toast('Another washer accepted this job first.', 'warn');
     else if (code === 'badcode') toast('That code does not match. Ask the customer for the 4-digit code on their booking.', 'warn');
+    else if (code === 'duplicate-phone') toast('This mobile is already linked. Owner: open Washers, reserve existing numbers, or merge duplicate accounts.', 'warn');
+    else if (code === 'already-registered') toast('This account is already registered as a washer. Refresh the page.', 'warn');
+    else if (code === 'already-invited') toast('This person has already been invited. Check the Washers list.', 'warn');
+    else if (code === 'active-job') toast('Finish or cancel this account’s open job before merging.', 'warn');
+    else if (code === 'too-many-jobs') toast('This account has too many bookings for one merge. Contact the project owner for a migration.', 'warn');
     else if (code === 'invalid_argument' && S.mode === 'cloud') { S.readOnly = true; toast(READ_ONLY_MSG, 'warn'); renderAll(); }
     else if (code === 'quota_exceeded') toast('Storage is full. Remove sample or old bookings in the console, then try again.', 'danger');
     else if (code === 'permission-denied') toast('Your account is not allowed to do that.', 'danger');
@@ -2167,7 +2326,14 @@ let wizInit = false;
 const checked = name => { const el = document.querySelector(`input[name="${name}"]:checked`); return el ? el.value : ''; };
 /* saved car and preferences, kept per signed-in account on this device */
 const profKey = () => 'gg-profile:' + (S.uid || 'guest');
-const profile = () => ls.get(profKey(), {}) || {};
+const profile = () => {
+  const local = ls.get(profKey(), {}) || {};
+  const last = S.bookings.find(b => b.customerId === S.uid && b.carModel && b.carType);
+  const fromBooking = last ? {carType: last.carType, carColor: last.carColor, model: last.carModel,
+    modelChoice: (CAR_MODELS[last.carType] || []).includes(last.carModel) ? last.carModel : OTHER_MODEL,
+    plate: formatPlate(last.plate)} : {};
+  return Object.assign({}, fromBooking, local, (S.meDoc && S.meDoc.savedCar) || {});
+};
 const curArea = () => (AREA[S.area] && S.area) || (AREA[profile().area] && profile().area) || 'koramangala';
 const SLOT_START = [7, 9, 11, 15, 17];
 const areaOptions = sel => AREAS.slice().sort((a, b) => a.name.localeCompare(b.name)).map(a => `<option value="${a.id}"${a.id === sel ? ' selected' : ''}>${a.name}</option>`).join('');
@@ -2191,7 +2357,8 @@ let wizBound = false;
 /* a new account signed in: clear what the previous person typed */
 function resetWizard() {
   wizInit = false; S.area = null; S.step = 0;
-  ['w-model', 'w-plate', 'w-address', 'w-name', 'w-phone'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  ['w-model', 'w-model-other', 'w-plate', 'w-address', 'w-name', 'w-phone'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  $('#w-model-other-wrap').hidden = true;
 }
 function initWizard() {
   if (wizInit) return; wizInit = true;
@@ -2200,23 +2367,26 @@ function initWizard() {
   const color = CAR_COLORS.some(c => c.id === prof.carColor) ? prof.carColor : 'white';
   $('#w-car').innerHTML = CAR_TYPES.map(c => `<label class="tile${c.id === car ? ' on' : ''}"><input type="radio" name="cartype" id="ct-${c.id}" value="${c.id}"${c.id === car ? ' checked' : ''}>${carMini(c.id)}<b>${c.name}</b><small>${c.eg}</small></label>`).join('');
   $('#w-color').innerHTML = CAR_COLORS.map(c => `<label class="swatch${c.id === color ? ' on' : ''}" style="--c:${c.hex}" title="${c.name}"><input type="radio" name="carcolor" id="cc-${c.id}" value="${c.id}"${c.id === color ? ' checked' : ''}><i></i><span class="sr">${c.name}</span></label>`).join('');
+  renderCarModels(car, prof.modelChoice || prof.model);
+  if (prof.modelChoice === OTHER_MODEL && prof.model) $('#w-model-other').value = prof.model;
   $('#w-area').innerHTML = areaOptions(curArea());
   const days = [0, 1, 2].map(i => { const d = new Date(); d.setDate(d.getDate() + i); return d; });
   const ns = nextSlot();
   $('#w-day').innerHTML = days.map((d, i) => `<label class="date${i === ns.day ? ' on' : ''}"><input type="radio" name="day" id="dy-${i}" value="${ymd(d)}"${i === ns.day ? ' checked' : ''}>
     <small>${i === 0 ? 'Today' : i === 1 ? 'Tmrw' : d.toLocaleDateString('en-IN', {weekday: 'short'})}</small><b>${d.getDate()}</b><span>${d.toLocaleDateString('en-IN', {month: 'short'})}</span></label>`).join('');
   $('#w-slot').innerHTML = SLOTS.map((s, i) => `<label class="slot${i === ns.slot ? ' on' : ''}"><input type="radio" name="slot" id="sl-${i}" value="${s}"${i === ns.slot ? ' checked' : ''}>${ico('clock')}<span>${s}</span></label>`).join('');
-  ['model', 'plate', 'address'].forEach(k => { if (prof[k]) $('#w-' + k).value = prof[k]; });
+  ['plate', 'address'].forEach(k => { if (prof[k]) $('#w-' + k).value = prof[k]; });
   renderPayChips(prof.pay); renderPkgList(prof.pkg); updateCarArt(false); updateSlots();
   goStep(0, true);
   if (wizBound) return; wizBound = true;
   const wiz = $('#book-page');
   wiz.addEventListener('change', e => {
     $$('.tile,.pkg,.date,.slot,.payopt,.swatch', wiz).forEach(l => { const i = $('input', l); if (i) l.classList.toggle('on', i.checked); });
-    if (e.target.name === 'cartype') { renderPkgList(); updateCarArt(true); }
+    if (e.target.name === 'cartype') { renderCarModels(e.target.value); renderPkgList(); updateCarArt(true); }
+    if (e.target.id === 'w-model') toggleOtherModel();
     if (e.target.name === 'carcolor') updateCarArt(false, true);
     if (e.target.name === 'day') updateSlots();
-    if (e.target.id === 'w-area') { S.area = e.target.value; renderNear(); }
+    if (e.target.id === 'w-area') { S.area = e.target.value; bookingPin = null; $('#w-map-status').textContent = 'Tap the map to mark your car. You can also enter the address below.'; renderNear(); }
     if (S.step === 3) renderReceipt();
     updateWizPrice();
     if (e.target.type === 'radio' || e.target.tagName === 'SELECT') $('#w-err').hidden = true;
@@ -2224,10 +2394,22 @@ function initWizard() {
   /* hide the error while typing, not on blur: hiding it on blur shifts the button away from a finger mid-tap */
   wiz.addEventListener('input', e => { if (e.target.matches('input:not([type=radio]),textarea')) $('#w-err').hidden = true; });
   $('#w-plate').addEventListener('input', e => { const p = e.target.selectionStart; e.target.value = e.target.value.toUpperCase(); try { e.target.setSelectionRange(p, p); } catch (x) {} });
+  $('#w-plate').addEventListener('blur', e => { const formatted = formatPlate(e.target.value); if (formatted) e.target.value = formatted; });
+  $('#w-map-location').addEventListener('click', () => {
+    const status = $('#w-map-status');
+    if (!navigator.geolocation) { status.textContent = 'Device location is unavailable. Tap the map or enter your address.'; return; }
+    status.textContent = 'Finding your location...';
+    navigator.geolocation.getCurrentPosition(position => setBookingPin({lat: position.coords.latitude, lng: position.coords.longitude}),
+      () => { status.textContent = 'Location unavailable. Tap the map or enter your address.'; },
+      {enableHighAccuracy: true, timeout: 12000, maximumAge: 30000});
+  });
   $('#wiz-next').addEventListener('click', wizNext);
 }
 function openBooking(pkg) {
   initWizard();
+  bookingPin = null;
+  const map = $('#w-map'); if (map) { map.__ggMarker?.setMap(null); map.__ggMarker = null; }
+  $('#w-map-status').textContent = 'Tap the map to mark your car. You can also enter the address below.';
   if (pkg) renderPkgList(pkg);
   const a = curArea(); if ($('#w-area').value !== a) $('#w-area').value = a;
   goStep(0, true); prefillCustomer();
@@ -2286,7 +2468,12 @@ function goStep(n, silent) {
 }
 function wizErr(m) { const e = $('#w-err'); e.hidden = true; void e.offsetWidth; e.textContent = m; e.hidden = false; e.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
 function wizNext() {
-  if (S.step === 0 && !$('#w-model').value.trim()) return wizErr('Add your car model, for example Maruti Swift.');
+  if (S.step === 0 && !validCarModel(checked('cartype'))) return wizErr($('#w-model').value === OTHER_MODEL ? 'Enter the make and model shown on your registration card, for example Ford EcoSport.' : 'Select your car model before continuing.');
+  if (S.step === 0) {
+    const plate = formatPlate($('#w-plate').value);
+    if (!plate) return wizErr('Enter a valid registration format, such as KA 03 MN 4521 or 22 BH 1234 AA.');
+    $('#w-plate').value = plate;
+  }
   if (S.step === 2 && !$('#w-address').value.trim()) return wizErr('Tell the washer where the car is parked.');
   if (S.step < 3) return goStep(S.step + 1);
   submitBooking();
@@ -2297,10 +2484,11 @@ function renderNear() {
   $('#w-near').className = 'near-note' + (n ? '' : ' none');
   $('#w-near').innerHTML = n ? `<span class="live-dot"></span><span><b>${n} ${n === 1 ? 'washer' : 'washers'} online</b> within ${S.pricing.radiusKm} km of ${esc(areaName(area))}</span>`
     : `${ico('clock')}<span>No washer is online near ${esc(areaName(area))} right now. Book anyway: the next free washer gets your request.</span>`;
+  renderBookingMap();
 }
 function renderReceipt() {
-  const car = checked('cartype'), color = checked('carcolor'), p = pkgById(checked('pkg')), price = priceOf(p.id, car), plate = $('#w-plate').value.trim().toUpperCase(), pay = checked('pay');
-  $('#w-receipt').innerHTML = `<div class="rcpt-head"><span class="rh-car">${carArt(car, color, 'rcpt')}</span><div><b>${esc($('#w-model').value.trim() || carName(car))}</b><small>${esc(colorName(color))} ${esc(carNoun(car))}</small>${plateHTML(plate)}</div></div>
+  const car = checked('cartype'), color = checked('carcolor'), p = pkgById(checked('pkg')), price = priceOf(p.id, car), plate = formatPlate($('#w-plate').value), pay = checked('pay');
+  $('#w-receipt').innerHTML = `<div class="rcpt-head"><span class="rh-car">${carArt(car, color, 'rcpt')}</span><div><b>${esc(chosenCarModel() || carName(car))}</b><small>${esc(colorName(color))} ${esc(carNoun(car))}</small>${plateHTML(plate)}</div></div>
     <div class="rcpt-row"><span>${esc(p.name)}<small>${esc(p.mins)} min</small></span><span class="num">${inr(price)}</span></div>
     <div class="rcpt-row"><span>Doorstep visit</span><span class="free">Free</span></div>
     <div class="rcpt-row info"><span>${ico('calendar')}${esc(fmtDate(checked('day')))}, ${esc(checked('slot'))}</span></div>
@@ -2314,28 +2502,33 @@ function prefillCustomer() {
   if (ph && !ph.value) ph.value = S.me.phone || md.phone || prof.phone || '';
 }
 async function submitBooking() {
-  const f = {carType: checked('cartype'), carColor: checked('carcolor') || 'white', pkg: checked('pkg'), pay: checked('pay') || 'cash', model: $('#w-model').value.trim(),
-    plate: $('#w-plate').value.trim().toUpperCase().replace(/\s+/g, ' '), area: $('#w-area').value, address: $('#w-address').value.trim(),
+  if (!validCarModel(checked('cartype'))) { goStep(0); return wizErr('Select a valid car model before booking.'); }
+  const plate = formatPlate($('#w-plate').value);
+  if (!plate) { goStep(0); return wizErr('Enter a valid registration format, such as KA 03 MN 4521 or 22 BH 1234 AA.'); }
+  const f = {carType: checked('cartype'), carColor: checked('carcolor') || 'white', pkg: checked('pkg'), pay: checked('pay') || 'cash', model: chosenCarModel(), modelChoice: $('#w-model').value,
+    plate, area: $('#w-area').value, address: $('#w-address').value.trim(),
     date: checked('day'), slot: checked('slot'), name: $('#w-name').value.trim(), phone: $('#w-phone').value.replace(/\D/g, '')};
   if (!f.name) return wizErr('Add your name so the washer knows who to meet.');
   if (!/^[6-9]\d{9}$/.test(f.phone)) return wizErr('Add a 10-digit mobile number so the washer can reach you.');
+  if (myWasher() && S.meDoc && washerPhoneKey(S.meDoc.phone) !== f.phone) return wizErr('Use the mobile number registered to your washer account. Ask the owner if it needs to change.');
   if (S.mode === 'firebase' && !S.pricingExists) return wizErr('Booking opens once the owner publishes prices. Please try again soon.');
   const p = pkgById(f.pkg), t = now(), id = 'b_' + rid(), code = 'GG-' + (1000 + Math.floor(Math.random() * 9000)), otp = String(1000 + Math.floor(Math.random() * 9000));
+  const savedCar = {carType: f.carType, carColor: f.carColor, model: f.model, modelChoice: f.modelChoice, plate: f.plate};
   const pub = {code, customerId: S.uid, customerName: f.name, carType: f.carType, carColor: f.carColor, carModel: f.model, plate: f.plate, pkg: p.id, pkgName: p.name, mins: p.mins,
     price: priceOf(p.id, f.carType), area: f.area, date: f.date, slot: f.slot, pay: f.pay, status: 'requested', washerId: null, createdAt: t, updatedAt: t, t_requested: t, rating: null};
   const btn = $('#wiz-next'); btn.disabled = true; btn.classList.add('busy');
   const ok = await write(async () => {
-    await DB.doc('bookings/' + id).set(pub);
-    await DB.doc('bookings/' + id + '/private/details').set({phone: f.phone, address: f.address});
-    await DB.doc('bookings/' + id + '/private/otp').set({code: otp});
     const uref = DB.doc('users/' + S.uid), us = await uref.get();
-    if (us.exists) await uref.update({name: f.name, phone: f.phone}); else await uref.set({role: 'customer', name: f.name, phone: f.phone, email: S.me.email || '', createdAt: t, lastLoginAt: t});
-    S.meDoc = Object.assign({}, S.meDoc || {}, {name: f.name, phone: f.phone});
+    if (us.exists) await uref.update({name: f.name, phone: f.phone, savedCar}); else await uref.set({role: 'customer', name: f.name, phone: f.phone, savedCar, email: S.me.email || '', createdAt: t, lastLoginAt: t});
+    await DB.doc('bookings/' + id).set(pub);
+    await DB.doc('bookings/' + id + '/private/details').set({phone: f.phone, address: f.address, ...(bookingPin || {})});
+    await DB.doc('bookings/' + id + '/private/otp').set({code: otp});
+    S.meDoc = Object.assign({}, S.meDoc || {}, {name: f.name, phone: f.phone, savedCar});
   });
   btn.disabled = false; btn.classList.remove('busy');
   if (!ok) return;
   S.area = f.area;
-  ls.set(profKey(), {area: f.area, model: f.model, plate: f.plate, address: f.address, carType: f.carType, carColor: f.carColor, pkg: f.pkg, pay: f.pay, name: f.name, phone: f.phone});
+  ls.set(profKey(), {area: f.area, model: f.model, modelChoice: f.modelChoice, plate: f.plate, address: f.address, carType: f.carType, carColor: f.carColor, pkg: f.pkg, pay: f.pay, name: f.name, phone: f.phone});
   S.lastBookingId = id;
   showSuccess(code, f.area, f);
 }
@@ -2395,7 +2588,7 @@ function renderCHome(active) {
   patch($('#ch-hero'), `<div class="hh-top"><label class="loc-chip"><span class="lc-ico">${ico('pin')}</span><span class="lc-txt"><small>Washing at</small><b>${esc(areaName(area))}${ico('chevD')}</b></span>
       <select id="c-area-sel" aria-label="Choose your area">${areaOptions(area)}</select></label>
       <button class="hh-av" type="button" data-nav="c:account" aria-label="Your account">${esc(initials(nm || 'You'))}</button></div>
-    <p class="hh-greet">${esc(greeting())}${nm ? ',' : ''}</p><h1 class="hh-name">${esc(firstName(nm) || 'Welcome to Car Glow')}</h1><p class="hh-sub">Showroom shine, right where you park.</p>`);
+    <p class="hh-greet">${esc(greeting())}${nm ? ',' : ''}</p><h1 class="hh-name">${esc(firstName(nm) || 'Welcome to Clean Ova')}</h1><p class="hh-sub">Showroom shine, right where you park.</p>`);
   const near = nearbyWashers(area), car = CAR_TYPES.some(c => c.id === prof.carType) ? prof.carType : 'sedan', color = prof.carColor || 'white';
   const from = Math.min(...S.pricing.packages.map(p => p[prof.carType] || p.hatch || 0));
   patch($('#ch-quick'), `<div class="qcard${fresh('qc') ? ' enter' : ''}">
@@ -2411,11 +2604,11 @@ function renderCHome(active) {
   patch($('#ch-svc'), S.pricing.packages.map((p, i) => `<button class="svc" type="button" data-nav="c:book:${esc(p.id)}">${svcArt(p.id)}<span class="svc-mid"><b>${esc(p.name)}</b>
       <small>${esc(String(p.note).split(',').slice(0, 2).join(' ·'))}</small><span class="svc-tags"><span>${ico('clock')}${esc(p.mins)} min</span>${i === 1 ? '<span class="tag-hot">Most booked</span>' : ''}</span></span>
       <span class="svc-price"><small>from</small><b>${inr(Math.min(p.hatch, p.sedan, p.suv))}</b></span></button>`).join(''));
-  const busy = new Set(S.bookings.filter(b => ACTIVE.includes(b.status) && b.washerId).map(b => b.washerId));
-  patch($('#ch-near'), `<div class="cmap" id="c-nearmap">${cityMap({area, w: 390, h: 210, washers: near.slice(0, 7).map(w => ({id: w.id, busy: busy.has(w.id)})), label: 'You'})}
-      <span class="map-chip"><span class="live-dot"></span>Live</span></div>
+  patch($('#ch-near'), `<div class="cmap" id="c-nearmap"><div class="google-map" id="c-nearmap-canvas" role="img" aria-label="Google Map centred on ${esc(areaName(area))}"></div>
+      <span class="map-chip">${esc(areaName(area))}</span><span class="map-note">Area centre · washer locations unavailable</span></div>
     <div class="near-foot">${near.length ? `<div class="av-stack">${near.slice(0, 4).map(w => `<span>${esc(initials(w.name))}</span>`).join('')}${near.length > 4 ? `<span class="more">+${near.length - 4}</span>` : ''}</div>` : `<span class="nf-ico">${ico('clock')}</span>`}
-      <div><b>${near.length ? near.length + ' ' + (near.length === 1 ? 'washer' : 'washers') + ' online' : 'No one online right now'}</b><small>${near.length ? 'within ' + S.pricing.radiusKm + ' km of ' + esc(areaName(area)) : 'The next free washer gets your booking'}</small></div></div>`);
+       <div><b>${near.length ? near.length + ' ' + (near.length === 1 ? 'washer' : 'washers') + ' online' : 'No one online right now'}</b><small>${near.length ? 'within ' + S.pricing.radiusKm + ' km of ' + esc(areaName(area)) : 'The next free washer gets your booking'}</small></div></div>`);
+  showGoogleMap('c-nearmap-canvas', area);
 }
 
 /* ---------- my washes ---------- */
@@ -2456,9 +2649,10 @@ function renderCAccount() {
 function renderTrack() {
   const b = S.bookings.find(x => x.id === S.trackId), map = $('#t-map'), sheet = $('#t-sheet');
   if (!b) { patch(sheet, S.loaded ? `<div class="empty">${ico('drop')}<b>Booking not found</b><button class="btn" type="button" data-nav="c:back">Go back</button></div>` : '<div class="skel" style="height:140px"></div>'); return; }
-  const w = washerOf(b), wn = w ? firstName(w.name) : 'Your washer', moving = ['accepted', 'ontheway'].includes(b.status) && w;
-  patch(map, cityMap({area: b.area, w: 390, h: 520, cy: 300, radar: b.status === 'requested' || b.status === 'washing', route: moving ? routeFor(b) : null,
-    routeLive: b.status === 'ontheway', vehicle: moving, label: b.status === 'washing' ? 'Washing now' : b.status === 'done' ? 'Done' : null}));
+  const w = washerOf(b), wn = w ? firstName(w.name) : 'Your washer';
+  const parking = mapPoint(S.priv[b.id + '/details']);
+  patch(map, `<div class="google-map" id="t-map-canvas" role="img" aria-label="Google Map for ${esc(areaName(b.area))}"></div><span class="map-note">${parking ? 'Your selected parking pin' : esc(areaName(b.area)) + ' area centre · exact car location unavailable'}</span>`);
+  showGoogleMap('t-map-canvas', b.area, false, parking && {latitude: parking.lat, longitude: parking.lng});
   $('#t-chip').innerHTML = `<span class="live-dot${OPEN.includes(b.status) ? '' : ' off'}"></span>${esc(b.code)}`;
   const otpDoc = S.priv[b.id + '/otp'], otp = (otpDoc && otpDoc.code) || b.otp || '';
   let h = '';
@@ -2469,8 +2663,7 @@ function renderTrack() {
       <div class="indet"><i></i></div>`;
   } else if (b.status === 'accepted' || b.status === 'ontheway') {
     h = `<div class="ts-head"><div><p class="eyebrow">${b.status === 'ontheway' ? 'On the way' : 'Washer assigned'}</p><h2>${esc(liveHead(b))}</h2>
-        <p class="muted">${b.status === 'ontheway' ? 'Arriving in about <b data-eta></b>' : esc(wn) + ' will start the trip before your slot (' + esc(b.slot) + ').'}</p></div>
-        ${b.status === 'ontheway' ? '<div class="eta-badge"><b data-eta-n></b><small>min</small></div>' : ''}</div>
+         <p class="muted">${b.status === 'ontheway' ? 'Live GPS and arrival time are unavailable. Contact your washer for an update.' : esc(wn) + ' will start the trip before your slot (' + esc(b.slot) + ').'}</p></div></div>
       ${stepsHTML(b.status)}
       ${washerCard(b, w)}
       ${otp ? `<div class="otp-show"><div><b>${ico('key')}Start code</b><small>Share it only when ${esc(wn)} is at your car</small></div><div class="digits">${String(otp).split('').map(d => `<b>${esc(d)}</b>`).join('')}</div></div>` : ''}`;
@@ -2505,17 +2698,12 @@ function renderTrack() {
 }
 function washerCard(b, w) {
   if (!w) return '';
-  return `<div class="wcard"><span class="avatar xl">${esc(initials(w.name))}</span><div class="wc-mid"><b>${esc(w.name)}</b><small><span class="rt">${ico('star')}${washerRating(w)}</span>${esc(w.vehicle || 'Scooter')} · Car Glow partner</small></div>
+  return `<div class="wcard"><span class="avatar xl">${esc(initials(w.name))}</span><div class="wc-mid"><b>${esc(w.name)}</b><small><span class="rt">${ico('star')}${washerRating(w)}</span>${esc(w.vehicle || 'Scooter')} · Clean Ova partner</small></div>
     <button class="round-btn" type="button" data-act="chat" data-id="${esc(b.id)}" data-as="customer" aria-label="Chat with ${esc(firstName(w.name))}">${ico('chat')}${isUnread(b, 'customer') ? '<i class="unread"></i>' : ''}</button></div>`;
 }
 /* moving parts of the tracking page: van position, ETA, wash timer ring */
 function updateTrackLive(fromRender) {
   const b = S.bookings.find(x => x.id === S.trackId); if (!b) return;
-  const map = $('#t-map');
-  if (['accepted', 'ontheway'].includes(b.status)) placeVehicle(map, tripProgress(b), !fromRender || map.__p != null);
-  const eta = etaMin(b);
-  $$('#t-sheet [data-eta]').forEach(el => { el.textContent = eta + ' min'; });
-  $$('#t-sheet [data-eta-n]').forEach(el => { el.textContent = eta; });
   updateRings();
 }
 function updateRings() {
@@ -2535,7 +2723,7 @@ function renderWasher() {
   if (!S.loaded) { root.dataset.state = 'load'; patch(head, '<div class="skel" style="height:150px;border-radius:24px;margin-top:8px"></div>'); patch(root, '<div class="skel" style="height:200px;border-radius:24px"></div>'); return; }
   if (!me) {
     if (S.wPage !== 'jobs') showPage('w', 'jobs', true);
-    patch(head, `<div class="w-top"><span class="w-brand">${LOGO}<b>Car Glow <span>Partner</span></b></span></div>`);
+    patch(head, `<div class="w-top"><span class="w-brand">${LOGO}<b>Clean Ova <span>Partner</span></b></span></div>`);
     if (root.dataset.state !== 'join') { root.dataset.state = 'join'; root.__html = null; root.innerHTML = joinHTML(); $('#wj-form').addEventListener('submit', joinWasher); }
     return;
   }
@@ -2549,7 +2737,7 @@ function joinHTML() {
   return `<div class="join enter">
     <div class="join-hero">${carArt('suv', 'blue', 'join', {foam: true})}</div>
     <h1>Wash cars near home.<br>Keep <span class="go-t">${esc(S.pricing.washerShare)}%</span> of every job.</h1>
-    <p class="muted">${S.mode === 'firebase' ? 'This account is not on the team list yet. ' : ''}Apply below. If the owner already added your mobile number, you are approved straight away.</p>
+    <p class="muted">${S.mode === 'firebase' && !(S.auth || {}).phone ? 'Ask the owner to invite your Google email under Washers, then sign in with that same Google account.' : 'Sign in with your mobile OTP to apply. If the owner invited your Google email, you can apply with that account and enter your own mobile number.'}</p>
     <form id="wj-form" class="lcard" novalidate>
       <label class="m-field"><span>Full name</span><input id="wj-name" maxlength="40" autocomplete="name" value="${esc(S.me.name || '')}" placeholder="Your name"></label>
       <label class="m-field"><span>Mobile number</span><span class="phone-row"><b>+91</b><input id="wj-phone" type="tel" inputmode="numeric" maxlength="10" value="${esc(S.me.phone || '')}" placeholder="10-digit mobile"${S.me.phone ? ' readonly' : ''}></span></label>${S.me.phone ? `<span class="verified">${ico('shield')}Verified by OTP</span>` : ''}
@@ -2563,16 +2751,46 @@ function joinHTML() {
 }
 async function joinWasher(e) {
   e.preventDefault();
-  const name = $('#wj-name').value.trim(), phone = $('#wj-phone').value.replace(/\D/g, ''), area = $('#wj-area').value, vehicle = $('#wj-vehicle').value, err = $('#wj-err');
+  let name = $('#wj-name').value.trim().replace(/\s+/g, ' ');
+  const phone = washerPhoneKey($('#wj-phone').value), area = $('#wj-area').value, vehicle = $('#wj-vehicle').value, err = $('#wj-err');
   if (!name || !/^[6-9]\d{9}$/.test(phone)) { err.textContent = 'Please add your name and a 10-digit mobile number.'; err.hidden = false; return; }
+  if (otherWasherWithPhone(phone, washerDocId())) { err.textContent = 'This mobile number already belongs to a washer. Ask the owner to check the Washers list.'; err.hidden = false; return; }
+  if (otherWasherWithName(name, washerDocId())) { err.textContent = 'A washer with this full name is already on the team. Ask the owner to review the existing account.'; err.hidden = false; return; }
   err.hidden = true;
   let invited = null;
-  if (S.mode !== 'firebase') { try { const inv = await DB.doc('staffInvites/' + safeSeg('+91' + phone)).get(); if (inv.exists) invited = inv.data(); } catch (x) {} }
-  await write(async () => {
-    await DB.doc('washers/' + washerDocId()).set({name, area: invited && AREA[invited.area] ? invited.area : area, vehicle, status: invited ? 'approved' : 'pending', online: false, joinedAt: now(), ownerId: S.uid});
-    const uref = DB.doc('users/' + S.uid), us = await uref.get();
-    if (us.exists) await uref.update({name, phone}); else await uref.set({role: 'washer', name, phone, email: S.me.email || '', createdAt: now(), lastLoginAt: now()});
+  const inviteKeys = [S.me.email, S.me.phone ? '+91' + washerPhoneKey(S.me.phone) : ''].filter(Boolean);
+  for (const key of inviteKeys) {
+    try { const inv = await DB.doc('staffInvites/' + safeSeg(key)).get(); if (inv.exists) { invited = inv.data(); break; } } catch (x) {}
+  }
+  if (S.mode === 'firebase' && !S.me.phone && !invited) { err.textContent = (S.auth || {}).phone ? 'Sign in with your mobile OTP to apply, or ask the owner to invite your Google email in Washers.' : 'Ask the owner to open Washers, add your Google email, then sign in with that same Google account and apply.'; err.hidden = false; return; }
+  if (invited && invited.name) name = String(invited.name).trim().replace(/\s+/g, ' ');
+  if (otherWasherWithName(name, washerDocId())) { err.textContent = 'A washer with this full name is already on the team. Ask the owner to review the existing account.'; err.hidden = false; return; }
+  const data = {name, area: invited && AREA[invited.area] ? invited.area : area, vehicle, status: invited ? 'approved' : 'pending', online: false, joinedAt: now(), ownerId: S.uid};
+  const joined = await write(async () => {
+    const wref = DB.doc('washers/' + washerDocId()), uref = DB.doc('users/' + S.uid);
+    const profile = {name, phone};
+    if (S.mode === 'firebase') {
+      const cref = DB.doc('washerPhones/' + phone);
+      await DB.runTransaction(async tx => {
+        const [washer, claim, user] = await Promise.all([tx.get(wref), tx.get(cref), tx.get(uref)]);
+        if (washer.exists) throw {code: 'already-registered'};
+        if (claim.exists && claim.data().washerId !== wref.id) throw {code: 'duplicate-phone'};
+        if (!claim.exists) tx.set(cref, {phone, washerId: wref.id, ownerId: S.uid, createdAt: now()});
+        tx.set(wref, data);
+        if (user.exists) tx.update(uref, profile);
+        else tx.set(uref, {role: 'washer', ...profile, email: S.me.email || '', createdAt: now(), lastLoginAt: now()});
+      });
+    } else {
+      const all = await DB.collection('washers').get();
+      if (all.docs.some(d => d.id !== wref.id && washerPhoneKey(d.data().phone) === phone)) throw {code: 'duplicate-phone'};
+      const existing = await wref.get(); if (existing.exists) throw {code: 'already-registered'};
+      await wref.set(Object.assign({phone}, data));
+      const user = await uref.get();
+      if (user.exists) await uref.update(profile);
+      else await uref.set({role: 'washer', ...profile, email: S.me.email || '', createdAt: now(), lastLoginAt: now()});
+    }
   }, invited ? 'You were on the team list, so you are approved. Go online to get jobs.' : 'Application sent. The owner will approve it.');
+  if (joined) S.meDoc = Object.assign({}, S.meDoc || {}, {name, phone});
 }
 function myStats(me) {
   const share = S.pricing.washerShare / 100, done = S.bookings.filter(b => b.washerId === me.id && b.status === 'done');
@@ -2593,7 +2811,7 @@ function washerJobsHTML(me, reqs) {
   const active = S.bookings.filter(b => b.washerId === me.id && ACTIVE.includes(b.status));
   let h = '';
   if (me.status === 'pending') h += `<div class="lcard center wait">${ico('clock')}<b>Waiting for the owner to approve you</b><span class="muted">You can go online as soon as you are approved.</span>${S.demo && S.canEdit ? '<p class="notice info">Demo tip: open the Owner console and approve this partner under Washers.</p>' : ''}</div>`;
-  if (me.status === 'suspended') h += `<p class="notice warn">Your partner account is paused by the owner. Contact the Car Glow team to reactivate it.</p>`;
+  if (me.status === 'suspended') h += `<p class="notice warn">Your partner account is paused by the owner. Contact the Clean Ova team to reactivate it.</p>`;
   if (active.length) h += `<h2 class="sec-t">Current job</h2>` + active.map(b => `<button class="cur-job${fresh('cj:' + b.id) ? ' enter' : ''}" type="button" data-nav="w:job:${esc(b.id)}">
       <span class="cj-art">${carArt(b.carType, b.carColor, 'cj-' + b.id)}</span><span class="cj-mid">${pill(b.status)}<b>${esc(b.customerName)} · ${esc(areaName(b.area))}</b><small>${esc(b.pkgName)} · ${esc(b.slot)}</small></span>
       <span class="cj-r"><b>+${inr(b.price * st.share)}</b>${ico('chevR')}</span></button>`).join('');
@@ -2622,14 +2840,15 @@ function requestHTML(b, me, share) {
 function renderJob(me) {
   const b = S.bookings.find(x => x.id === S.jobId), sheet = $('#j-sheet'), map = $('#j-map');
   if (!b || !me || b.washerId !== me.id) { patch(sheet, `<div class="empty">${ico('scooter')}<b>This job is not assigned to you</b><button class="btn" type="button" data-nav="w:back">Back to jobs</button></div>`); return; }
-  const share = S.pricing.washerShare / 100, moving = ['accepted', 'ontheway'].includes(b.status);
-  patch(map, cityMap({area: b.area, w: 390, h: 520, cy: 300, route: moving ? routeFor(b) : null, routeLive: b.status === 'ontheway', vehicle: moving,
-    radar: b.status === 'washing', label: b.status === 'washing' ? 'Washing' : b.status === 'done' ? 'Done' : firstName(b.customerName)}));
+  const share = S.pricing.washerShare / 100;
+  const det = S.priv[b.id + '/details'] || {}, parking = mapPoint(det);
+  patch(map, `<div class="google-map" id="j-map-canvas" role="img" aria-label="Google Map for ${esc(areaName(b.area))}"></div><span class="map-note">${parking ? 'Customer parking pin' : esc(areaName(b.area)) + ' area centre · use the address below for directions'}</span>`);
+  showGoogleMap('j-map-canvas', b.area, false, parking && {latitude: parking.lat, longitude: parking.lng});
   $('#j-chip').innerHTML = `<span class="live-dot"></span>${esc(b.code)}`;
-  const det = S.priv[b.id + '/details'] || {}, addr = det.address || b.address || '', phone = det.phone || b.phone || '', cf = firstName(b.customerName);
+  const addr = det.address || b.address || '', phone = det.phone || b.phone || '', cf = firstName(b.customerName);
   const title = {accepted: 'Head to ' + areaName(b.area), ontheway: 'Riding to ' + cf + "'s car", washing: 'Washing ' + (b.carModel || 'the car'), done: 'Job complete', cancelled: 'Booking cancelled'}[b.status] || '';
   let h = `<div class="ts-head"><div><p class="eyebrow">${esc(b.code)} · ${esc(STATUS[b.status] || b.status)}</p><h2>${esc(title)}</h2>
-      <p class="muted">${b.status === 'ontheway' ? 'About <b data-eta></b> away' : esc(fmtDate(b.date)) + ', ' + esc(b.slot)}</p></div><div class="earn-badge"><small>You earn</small><b>${inr(b.price * share)}</b></div></div>`;
+       <p class="muted">${b.status === 'ontheway' ? 'Use the customer address below. Live ETA is unavailable.' : esc(fmtDate(b.date)) + ', ' + esc(b.slot)}</p></div><div class="earn-badge"><small>You earn</small><b>${inr(b.price * share)}</b></div></div>`;
   if (b.status !== 'cancelled') h += stepsHTML(b.status);
   if (b.status === 'done') h += `<div class="done-hero"><span class="done-tick"><svg viewBox="0 0 80 80"><circle class="tick-c" cx="40" cy="40" r="34"/><path class="tick-p" d="M25 41l10 10 20-21"/></svg></span>
       <div><h2>+${inr(b.price * share)} earned</h2><p class="muted">Added to today's earnings.${b.rating ? ' Customer rated ' + b.rating + '★.' : ''}</p></div></div>
@@ -2654,9 +2873,6 @@ function renderJob(me) {
 }
 function updateJobLive(fromRender) {
   const b = S.bookings.find(x => x.id === S.jobId); if (!b) return;
-  const map = $('#j-map');
-  if (['accepted', 'ontheway'].includes(b.status)) placeVehicle(map, tripProgress(b), !fromRender || map.__p != null);
-  $$('#j-sheet [data-eta]').forEach(el => { el.textContent = etaMin(b) + ' min'; });
   updateRings();
 }
 function washerEarningsHTML(me) {
@@ -2685,27 +2901,56 @@ function washerAccountHTML(me) {
 /* ================= OWNER CONSOLE ================= */
 const A_NAV = [['overview', 'Overview', 'grid'], ['bookings', 'Bookings', 'list'], ['customers', 'Customers', 'users'], ['washers', 'Washers', 'scooter'], ['prices', 'Prices & rules', 'tag']];
 const busyWashers = () => new Set(S.bookings.filter(b => ACTIVE.includes(b.status) && b.washerId).map(b => b.washerId));
+function washerPhoneGroups() {
+  const groups = new Map();
+  S.washers.filter(w => !w.sample).forEach(w => {
+    const phone = washerPhone(w);
+    if (!/^[6-9]\d{9}$/.test(phone)) return;
+    if (!groups.has(phone)) groups.set(phone, []);
+    groups.get(phone).push(w);
+  });
+  return groups;
+}
+function primaryWasher(group) {
+  const busy = busyWashers();
+  return group.slice().sort((a, b) =>
+    Number(busy.has(b.id)) - Number(busy.has(a.id)) ||
+    Number(b.status === 'approved') - Number(a.status === 'approved') ||
+    S.bookings.filter(x => x.washerId === b.id).length - S.bookings.filter(x => x.washerId === a.id).length ||
+    (a.joinedAt || 0) - (b.joinedAt || 0))[0];
+}
+function visibleOwnerWashers() {
+  const groups = washerPhoneGroups(), busy = busyWashers();
+  const keepers = new Map([...groups].filter(([, group]) => group.length > 1).map(([phone, group]) => [phone, primaryWasher(group).id]));
+  return S.washers.filter(w => {
+    const keeper = keepers.get(washerPhone(w));
+    return !keeper || keeper === w.id || busy.has(w.id);
+  });
+}
 function renderAdmin() {
   if (!S.isAdmin) return;
   const nm = S.me.name || (S.meDoc && S.meDoc.name) || 'Owner';
   $('#a-name').textContent = nm; $('#a-av').textContent = initials(nm);
   $('#a-sub').textContent = S.me.email || (S.demo ? 'Demo preview' : 'Signed in');
   $('#a-date').textContent = new Date().toLocaleDateString('en-IN', {weekday: 'long', day: 'numeric', month: 'long'});
-  const counts = {bookings: S.bookings.filter(b => OPEN.includes(b.status)).length, customers: customersList().length, washers: S.washers.length};
+  const counts = {bookings: S.bookings.filter(b => OPEN.includes(b.status)).length, customers: customersList().length, washers: visibleOwnerWashers().length};
   patch($('#a-nav'), A_NAV.map(([id, l, i]) => `<button type="button" data-nav="a:${id}" aria-current="${S.aView === id ? 'page' : 'false'}">${ico(i)}${l}${counts[id] != null ? `<span class="cnt">${counts[id]}</span>` : ''}</button>`).join(''));
   $('#a-title').textContent = (A_NAV.find(x => x[0] === S.aView) || A_NAV[0])[1];
   const hasSamples = S.washers.some(w => w.sample) || S.bookings.some(b => b.sample);
-  patch($('#a-tools'), `<span class="pill online"><i></i>Live</span>${hasSamples ? '<button class="btn sm" type="button" data-act="clear-samples">Remove sample data</button>' : '<button class="btn sm" type="button" data-act="load-samples">Load sample data</button>'}<button class="btn sm ghost" type="button" data-act="sign-out">${ico('out')} ${S.demo ? 'Portals' : 'Sign out'}</button>`);
+  const sampleAction = hasSamples ? '<button class="btn sm" type="button" data-act="clear-samples">Remove sample data</button>'
+    : S.mode === 'firebase' ? '' : '<button class="btn sm" type="button" data-act="load-samples">Load sample data</button>';
+  patch($('#a-tools'), `<span class="pill online"><i></i>Live</span>${sampleAction}<button class="btn sm ghost" type="button" data-act="sign-out">${ico('out')} ${S.demo ? 'Portals' : 'Sign out'}</button>`);
   const body = $('#a-body');
   if (!S.loaded) return patch(body, '<div class="kpis">' + '<div class="skel" style="height:104px"></div>'.repeat(4) + '</div><div class="skel" style="height:300px"></div>');
   const v = S.aView;
   patch(body, v === 'bookings' ? adminBookingsHTML() : v === 'customers' ? adminCustomersHTML() : v === 'washers' ? adminWashersHTML() : v === 'prices' ? adminPricesHTML() : adminOverviewHTML());
+  if (v === 'overview') showGoogleMap('a-map-canvas', 'koramangala', true);
 }
 function adminOverviewHTML() {
   const share = S.pricing.washerShare / 100;
   const todays = S.bookings.filter(b => isToday(b.createdAt)), revToday = S.bookings.filter(b => b.status === 'done' && isToday(b.t_done)).reduce((a, b) => a + b.price, 0);
-  const approved = S.washers.filter(w => w.status === 'approved'), online = approved.filter(w => w.online), waiting = S.bookings.filter(b => b.status === 'requested');
-  const pending = S.washers.filter(w => w.status === 'pending'), open = S.bookings.filter(b => OPEN.includes(b.status)), busy = busyWashers();
+  const team = visibleOwnerWashers(), approved = team.filter(w => w.status === 'approved'), online = approved.filter(w => w.online), waiting = S.bookings.filter(b => b.status === 'requested');
+  const pending = team.filter(w => w.status === 'pending'), open = S.bookings.filter(b => OPEN.includes(b.status)), busy = busyWashers();
   let h = '';
   if (S.mode === 'firebase' && !S.pricingExists) h += `<div class="notice warn">Prices are not published yet, so customers cannot book. <button class="btn sm" type="button" data-act="publish-prices">Publish the default prices</button></div>`;
   h += `<div class="kpis${fresh('kpis') ? ' stagger' : ''}">
@@ -2725,8 +2970,7 @@ function adminOverviewHTML() {
   const feed = activityFeed(12);
   h += `<div class="grid-2">
     <div class="view">
-      <section class="panel"><div class="panel-head"><h2>Live map</h2><span class="small muted">${online.length} online · ${open.length} open jobs</span></div><div class="map-card" style="border:0">${mapSVG({washers: approved, bookings: open, busy})}</div>
-        <div class="legend small muted"><span><i class="lg-dot"></i>Washer online</span><span><i class="lg-dot lg-job"></i>On a job</span><span><i class="lg-dot lg-off"></i>Offline</span><span><i class="lg-pin"></i>Open booking</span></div></section>
+       <section class="panel"><div class="panel-head"><h2>Service area map</h2><span class="small muted">${online.length} online · ${open.length} open jobs</span></div><div class="map-card" style="border:0"><div class="google-map" id="a-map-canvas" role="img" aria-label="Google Map of Bengaluru service area centres"></div><span class="map-note">Circles show area centres · no live GPS</span></div></section>
       <section class="panel"><div class="panel-head"><h2>Live activity</h2><span class="small muted">who booked, who went where</span></div><div class="feed">${feed ? `<ul>${feed}</ul>` : emptyHTML('sparkle', 'No activity yet', 'Every booking, acceptance and finished wash shows up here as it happens.')}</div></section>
     </div>
     <div class="view side-col">
@@ -2750,13 +2994,14 @@ function activityFeed(n) {
 }
 function assignSelect(b, ctx) {
   const busy = busyWashers();
-  const opts = S.washers.filter(w => w.status === 'approved').map(w => ({w, d: dist(w.area, b.area)})).sort((x, y) => (y.w.online - x.w.online) || (x.d - y.d));
+  const opts = visibleOwnerWashers().filter(w => w.status === 'approved' && (!busy.has(w.id) || w.id === b.washerId)).map(w => ({w, d: dist(w.area, b.area)})).sort((x, y) => (y.w.online - x.w.online) || (x.d - y.d));
   return `<select id="as-${ctx}-${esc(b.id)}" data-assign="${esc(b.id)}" aria-label="Assign a washer to ${esc(b.code)}"><option value="">${b.washerId ? 'Reassign…' : 'Assign washer…'}</option>
     ${opts.map(({w, d}) => `<option value="${esc(w.id)}"${w.id === b.washerId ? ' selected' : ''}>${esc(w.name)} · ${d.toFixed(1)} km${busy.has(w.id) ? ' · on a job' : w.online ? '' : ' · offline'}</option>`).join('')}</select>`;
 }
 function adminBookingsHTML() {
-  const F = [['open', 'Open'], ['requested', 'Waiting'], ['done', 'Completed'], ['cancelled', 'Cancelled'], ['all', 'All']], f = S.aFilter, q = S.aSearch.trim().toLowerCase();
-  let rows = S.bookings.filter(b => f === 'all' ? true : f === 'open' ? OPEN.includes(b.status) : b.status === f);
+  const F = [['open', 'Open'], ['requested', 'Waiting'], ['review', 'Check car details'], ['done', 'Completed'], ['cancelled', 'Cancelled'], ['all', 'All']], f = S.aFilter, q = S.aSearch.trim().toLowerCase();
+  const needsReview = b => !formatPlate(b.plate) || !b.carModel || String(b.carModel).trim().length < 4;
+  let rows = S.bookings.filter(b => f === 'all' ? true : f === 'open' ? OPEN.includes(b.status) : f === 'review' ? needsReview(b) : b.status === f);
   if (q) rows = rows.filter(b => [b.code, b.customerName, areaName(b.area), b.carModel, b.plate, (washerOf(b) || {}).name].join(' ').toLowerCase().includes(q));
   const top = `<div class="tools"><div class="chips">${F.map(([id, l]) => `<button class="chip" type="button" data-act="a-filter" data-f="${id}" aria-pressed="${f === id}">${l}</button>`).join('')}</div>
     <label class="search">${ico('search')}<span class="sr">Search bookings</span><input id="a-search" placeholder="Search code, customer, washer, area" value="${esc(S.aSearch)}"></label></div>`;
@@ -2766,7 +3011,7 @@ function adminBookingsHTML() {
     <tbody>${rows.map(b => { const w = washerOf(b), fixed = b.status === 'done' || b.status === 'cancelled', u = userOf(b.customerId);
       return `<tr class="${fresh('row:' + b.id).trim()}"><td><span class="mono">${esc(b.code)}</span>${b.sample ? ' <span class="chip-sample">Sample</span>' : ''}<small>${esc(ago(b.createdAt))}</small></td>
         <td>${esc(b.customerName)}<small class="mono">${esc((u && u.phone) || '')}</small></td>
-        <td>${esc(b.pkgName)}<small>${esc(carName(b.carType))}${b.carModel ? ' · ' + esc(b.carModel) : ''}</small>${b.plate ? '<small class="mono">' + esc(b.plate) + '</small>' : ''}</td>
+        <td>${esc(b.pkgName)}<small>${esc(carName(b.carType))}${b.carModel ? ' · ' + esc(b.carModel) : ''}</small>${b.plate ? '<small class="mono">' + esc(b.plate) + '</small>' : ''}${needsReview(b) ? '<small class="pill pending">Check car details</small>' : ''}</td>
         <td>${esc(areaName(b.area))}<small>${esc(fmtDate(b.date))}, ${esc(b.slot)}</small></td>
         <td class="num">${inr(b.price)}<small>${esc(payLabel(b))}</small></td>
         <td>${pill(b.status)}${b.rating ? `<small>${'★'.repeat(b.rating)}</small>` : ''}</td>
@@ -2774,17 +3019,38 @@ function adminBookingsHTML() {
         <td><div class="btns"><button class="btn sm" type="button" data-act="open-booking" data-id="${esc(b.id)}">Details</button>${!fixed ? `<button class="btn sm danger" type="button" data-act="a-cancel" data-id="${esc(b.id)}">Cancel</button>` : ''}</div></td></tr>`; }).join('')}</tbody></table></div></section>`;
 }
 function customersList() {
-  const m = new Map();
-  S.users.filter(u => u.role === 'customer').forEach(u => m.set(u.id, {id: u.id, name: u.name || 'Customer', phone: u.phone || '', email: u.email || '', bookings: []}));
-  S.bookings.forEach(b => { if (!m.has(b.customerId)) m.set(b.customerId, {id: b.customerId, name: b.customerName || 'Customer', phone: '', email: '', bookings: []}); m.get(b.customerId).bookings.push(b); });
-  return Array.from(m.values()).map(c => { const done = c.bookings.filter(b => b.status === 'done'), last = c.bookings.reduce((a, b) => Math.max(a, b.createdAt || 0), 0);
-    const areas = {}; c.bookings.forEach(b => { areas[b.area] = (areas[b.area] || 0) + 1; }); const top = Object.entries(areas).sort((a, b) => b[1] - a[1])[0];
-    return Object.assign(c, {done: done.length, spent: done.reduce((a, b) => a + b.price, 0), last, area: top ? top[0] : null, open: c.bookings.filter(b => OPEN.includes(b.status)).length}); })
-    .sort((a, b) => (b.last || 0) - (a.last || 0));
+  const accounts = new Map();
+  S.users.filter(u => u.role === 'customer').forEach(u => accounts.set(u.id, {id: u.id, name: u.name || 'Customer', phone: u.phone || '', email: u.email || '', bookings: []}));
+  S.bookings.forEach(b => {
+    if (!accounts.has(b.customerId)) accounts.set(b.customerId, {id: b.customerId, name: b.customerName || 'Customer', phone: '', email: '', bookings: []});
+    accounts.get(b.customerId).bookings.push(b);
+  });
+  const groups = new Map();
+  for (const account of accounts.values()) {
+    const phone = washerPhoneKey(account.phone), email = account.email.trim().toLowerCase();
+    const key = /^[6-9]\d{9}$/.test(phone) ? 'phone:' + phone : email ? 'email:' + email : 'uid:' + account.id;
+    if (!groups.has(key)) groups.set(key, {accounts: [], bookings: []});
+    groups.get(key).accounts.push(account);
+    groups.get(key).bookings.push(...account.bookings);
+  }
+  return Array.from(groups.values()).map(group => {
+    const lead = group.accounts.slice().sort((a, b) => b.bookings.length - a.bookings.length ||
+      Math.max(0, ...b.bookings.map(x => x.createdAt || 0)) - Math.max(0, ...a.bookings.map(x => x.createdAt || 0)) ||
+      Number(a.name === 'Customer') - Number(b.name === 'Customer'))[0];
+    const bookings = group.bookings, done = bookings.filter(b => b.status === 'done');
+    const last = bookings.reduce((latest, b) => Math.max(latest, b.createdAt || 0), 0);
+    const areas = {}; bookings.forEach(b => { areas[b.area] = (areas[b.area] || 0) + 1; });
+    const top = Object.entries(areas).sort((a, b) => b[1] - a[1])[0];
+    const phone = washerPhoneKey(lead.phone);
+    return {id: lead.id, name: lead.name, phone: /^[6-9]\d{9}$/.test(phone) ? phone : lead.phone, email: lead.email,
+      searchText: group.accounts.map(a => [a.name, a.email, a.phone].join(' ')).join(' ').toLowerCase(), bookings,
+      done: done.length, spent: done.reduce((sum, b) => sum + b.price, 0), last, area: top ? top[0] : null,
+      open: bookings.filter(b => OPEN.includes(b.status)).length};
+  }).sort((a, b) => b.last - a.last);
 }
 function adminCustomersHTML() {
   const list = customersList(), q = S.aSearch.trim().toLowerCase();
-  const rows = q ? list.filter(c => [c.name, c.phone, c.email, areaName(c.area)].join(' ').toLowerCase().includes(q)) : list;
+  const rows = q ? list.filter(c => [c.searchText, areaName(c.area).toLowerCase()].join(' ').includes(q)) : list;
   const total = list.reduce((a, c) => a + c.spent, 0);
   return `<div class="kpis"><div class="kpi"><small>Customers</small><b data-count="k-cust" data-v="${list.length}">${list.length}</b><small>${list.filter(c => c.bookings.length > 1).length} booked more than once</small></div>
     <div class="kpi"><small>Lifetime revenue</small><b data-count="k-life" data-v="${total}" data-fmt="inr">${inr(total)}</b><small>from completed washes</small></div>
@@ -2799,12 +3065,19 @@ function adminCustomersHTML() {
 }
 function adminWashersHTML() {
   const share = S.pricing.washerShare / 100, busy = busyWashers(), order = {pending: 0, approved: 1, suspended: 2};
-  const list = S.washers.slice().sort((a, b) => ((order[a.status] || 0) - (order[b.status] || 0)) || (busy.has(b.id) - busy.has(a.id)) || (b.online - a.online) || String(a.name).localeCompare(String(b.name)));
+  const list = visibleOwnerWashers().sort((a, b) => ((order[a.status] || 0) - (order[b.status] || 0)) || (busy.has(b.id) - busy.has(a.id)) || (b.online - a.online) || String(a.name).localeCompare(String(b.name)));
+  const groups = washerPhoneGroups(), duplicateGroups = [...groups.values()].filter(group => group.length > 1);
+  const unprotected = [...groups].filter(([phone, group]) => {
+    const claim = S.phoneClaims.find(c => c.id === phone);
+    return !claim || claim.washerId !== primaryWasher(group).id;
+  });
   const claimed = new Set();
-  S.washers.forEach(w => { const u = userOf(w.ownerId); if (!u) return; if (u.phone) claimed.add('+91' + u.phone); if (u.email) claimed.add(String(u.email).toLowerCase()); });
+  S.washers.forEach(w => { const u = userOf(w.ownerId); const ph = washerPhone(w); if (/^[6-9]\d{9}$/.test(ph)) claimed.add('+91' + ph); if (u && u.email) claimed.add(String(u.email).toLowerCase()); });
   const invites = S.invites.filter(i => !claimed.has(i.id));
   const opts = AREAS.slice().sort((a, b) => a.name.localeCompare(b.name)).map(a => `<option value="${a.id}">${a.name}</option>`).join('');
-  return `<section class="panel"><div class="panel-head"><h2>Add a washer to the team</h2><span class="small muted">When they sign in to the partner portal with this mobile number or Google email, they are approved automatically</span></div>
+  return `${S.mode === 'firebase' && unprotected.length ? `<div class="notice info">${unprotected.length} existing mobile ${unprotected.length === 1 ? 'number needs' : 'numbers need'} protection before accepting new applications. <button class="btn sm" type="button" data-act="reserve-phones">Reserve existing numbers</button></div>` : ''}
+  ${duplicateGroups.length ? `<div class="notice warn">${duplicateGroups.length} mobile ${duplicateGroups.length === 1 ? 'number is' : 'numbers are'} shared by multiple washer accounts. Keep the account with the active job, then merge the extra account when its jobs are finished.</div>` : ''}
+  <section class="panel"><div class="panel-head"><h2>Add a washer to the team</h2><span class="small muted">When they sign in to the partner portal with this mobile number or Google email, they are approved automatically</span></div>
     <form id="inv-form" class="inline-fields" novalidate>
       <label class="field"><span>Name</span><input id="inv-name" maxlength="40"></label>
       <label class="field"><span>Mobile or Google email</span><input id="inv-phone" maxlength="80" autocomplete="off" placeholder="98XXXXXXXX"></label>
@@ -2815,14 +3088,17 @@ function adminWashersHTML() {
     ${invites.length ? `<div class="crew">${invites.map(i => `<div class="crew-row"><div class="person"><span class="avatar">${esc(initials(i.name))}</span><span><b>${esc(i.name)}</b><small class="mono">${esc(i.id)} · ${esc(areaName(i.area))}</small></span></div><span class="pill invited"><i></i>Invited · not signed in yet</span><button class="btn sm danger" type="button" data-act="inv-remove" data-id="${esc(i.id)}">Remove</button></div>`).join('')}</div>` : ''}
   </section>
   <section class="panel">${list.length ? `<div class="tbl-wrap"><table><thead><tr><th>Washer</th><th>Area</th><th>Mobile</th><th>Status</th><th>Right now</th><th class="num">Washes</th><th class="num">Rating</th><th class="num">Earned</th><th></th></tr></thead>
-    <tbody>${list.map(w => { const done = S.bookings.filter(b => b.washerId === w.id && b.status === 'done'), r = ratingOf(w.id), u = userOf(w.ownerId);
+    <tbody>${list.map(w => { const done = S.bookings.filter(b => b.washerId === w.id && b.status === 'done'), r = ratingOf(w.id);
       const job = S.bookings.find(b => b.washerId === w.id && ACTIVE.includes(b.status));
+      const group = groups.get(washerPhone(w)) || [], keeper = group.length > 1 ? primaryWasher(group) : null;
+      const extra = keeper && keeper.id !== w.id;
+      const mergeActions = keeper && !extra ? group.filter(other => other.id !== w.id && !busy.has(other.id)).map(other => `<button class="btn sm" type="button" data-act="w-merge" data-id="${esc(other.id)}" data-into="${esc(w.id)}">Merge extra account</button>`).join('') : '';
       const acts = w.status === 'pending' ? `<button class="btn sm primary" type="button" data-act="w-approve" data-id="${esc(w.id)}">Approve</button>` : w.status === 'approved' ? `<button class="btn sm" type="button" data-act="w-suspend" data-id="${esc(w.id)}">Pause</button>` : `<button class="btn sm" type="button" data-act="w-approve" data-id="${esc(w.id)}">Reinstate</button>`;
-      return `<tr><td><div class="person"><span class="avatar">${esc(initials(w.name))}</span><span><b>${esc(w.name)}</b>${w.sample ? '<small><span class="chip-sample">Sample</span></small>' : `<small>${esc(w.vehicle || '')}</small>`}</span></div></td>
-        <td>${esc(areaName(w.area))}</td><td class="mono">${esc((u && u.phone) || '—')}</td><td>${pill(w.status)}</td>
+      return `<tr><td><div class="person"><span class="avatar">${esc(initials(w.name))}</span><span><b>${esc(w.name)}</b>${w.sample ? '<small><span class="chip-sample">Sample</span></small>' : `<small>${esc(w.vehicle || '')}${keeper ? ' · ' + group.length + ' accounts share this mobile' : ''}</small>${mergeActions ? `<span class="btns">${mergeActions}</span>` : ''}`}</span></div></td>
+      <td>${esc(areaName(w.area))}</td><td class="mono">${esc(washerPhoneLabel(washerPhone(w)))}</td><td>${pill(w.status)}</td>
         <td>${w.status !== 'approved' ? '—' : job ? `<span class="pill onjob"><i></i>${esc(STATUS[job.status])}</span><small>${esc(job.code)} · ${esc(job.customerName)} · ${esc(areaName(job.area))}</small>` : w.online ? '<span class="pill online"><i></i>Online</span>' : '<span class="pill offline"><i></i>Offline</span>'}</td>
         <td class="num">${done.length}</td><td class="num">${r ? '★ ' + r.toFixed(1) : '—'}</td><td class="num">${inr(done.reduce((a, b) => a + b.price * share, 0))}</td>
-        <td><div class="btns">${acts}<button class="btn sm danger" type="button" data-act="w-remove" data-id="${esc(w.id)}">Remove</button></div></td></tr>`; }).join('')}</tbody></table></div>`
+        <td><div class="btns">${acts}${extra ? `<button class="btn sm" type="button" data-act="w-merge" data-id="${esc(w.id)}" data-into="${esc(keeper.id)}"${job ? ' disabled title="Finish this job before merging"' : ''}>Merge into ${esc(keeper.name)}</button>` : `<button class="btn sm danger" type="button" data-act="w-remove" data-id="${esc(w.id)}"${job ? ' disabled title="Finish this job before removing"' : ''}>Remove</button>`}</div></td></tr>`; }).join('')}</tbody></table></div>`
     : emptyHTML('scooter', 'No washers yet', 'Add your team above. Washers can also apply from the partner portal.')}</section>`;
 }
 function adminPricesHTML() {
@@ -2835,6 +3111,90 @@ function adminPricesHTML() {
     <div class="inline-fields"><label class="field"><span>Washer keeps (%)</span><input type="number" id="pr-share" min="10" max="95" value="${esc(P.washerShare)}"></label>
       <label class="field"><span>Job radius (km)</span><input type="number" id="pr-radius" min="2" max="25" value="${esc(P.radiusKm)}"></label>
       <button class="btn primary" type="button" data-act="save-pricing">Save prices & rules</button></div></section>`;
+}
+async function reserveWasherPhones() {
+  if (S.mode !== 'firebase') return;
+  const groups = washerPhoneGroups();
+  let added = 0, moved = 0, existing = 0, conflicts = 0;
+  const ok = await write(async () => {
+    for (const [phone, group] of groups) {
+      const keeper = primaryWasher(group), claimRef = DB.doc('washerPhones/' + phone), washerRef = DB.doc('washers/' + keeper.id);
+      await DB.runTransaction(async tx => {
+        const [claim, washer] = await Promise.all([tx.get(claimRef), tx.get(washerRef)]);
+        if (!washer.exists) return;
+        if (claim.exists) {
+          if (!group.some(w => w.id === claim.data().washerId)) { conflicts++; return; }
+          if (claim.data().washerId !== keeper.id) { tx.update(claimRef, {washerId: keeper.id, ownerId: keeper.ownerId}); moved++; }
+          else existing++;
+          return;
+        }
+        tx.set(claimRef, {phone, washerId: keeper.id, ownerId: keeper.ownerId, createdAt: now()});
+        added++;
+      });
+    }
+  });
+  if (ok) toast(`${added} numbers protected, ${moved} moved to the active account, ${existing} already protected${conflicts ? `; ${conflicts} need review` : ''}.`);
+}
+async function removeWasher(id) {
+  const w = S.washers.find(x => x.id === id); if (!w) return;
+  const phone = washerPhone(w), group = washerPhoneGroups().get(phone) || [];
+  if (group.length > 1) { toast('Use Merge on the extra account so the mobile number and booking history stay with one washer.', 'warn'); return; }
+  let jobs;
+  try { jobs = await DB.collection('bookings').where('washerId', '==', id).get(); }
+  catch (e) { console.error(e); toast('Could not check this washer’s bookings. Try again.', 'danger'); return; }
+  if (jobs.size) { toast('This washer has booking history. Pause the account instead of removing it.', 'warn'); return; }
+  await write(async () => {
+    const washerRef = DB.doc('washers/' + id);
+    if (S.mode === 'firebase' && /^[6-9]\d{9}$/.test(phone)) {
+      const claimRef = DB.doc('washerPhones/' + phone);
+      await DB.runTransaction(async tx => {
+        const [washer, claim] = await Promise.all([tx.get(washerRef), tx.get(claimRef)]);
+        if (!washer.exists) return;
+        tx.delete(washerRef);
+        if (claim.exists && claim.data().washerId === id) tx.delete(claimRef);
+      });
+    } else await washerRef.delete();
+  }, 'Washer removed');
+}
+async function mergeDuplicateWasher(fromId, intoId) {
+  const from = S.washers.find(w => w.id === fromId), into = S.washers.find(w => w.id === intoId);
+  if (!from || !into || from.id === into.id) return;
+  const phone = washerPhone(from);
+  if (!/^[6-9]\d{9}$/.test(phone) || washerPhone(into) !== phone) { toast('These accounts no longer have the same mobile number. Refresh the list.', 'warn'); return; }
+  const oldRef = DB.doc('washers/' + fromId), claimRef = DB.doc('washerPhones/' + phone);
+  const getJobs = () => DB.collection('bookings').where('washerId', '==', fromId).get();
+  let first;
+  try { first = await getJobs(); }
+  catch (e) { console.error(e); toast('Could not check this washer’s bookings. Try again.', 'danger'); return; }
+  if (first.docs.some(d => OPEN.includes(d.data().status))) { toast('Finish or cancel this account’s open job before merging.', 'warn'); return; }
+  if (first.size > 450) { toast('This account has too many bookings for one merge. Contact the project owner for a migration.', 'warn'); return; }
+  await write(async () => {
+    let paused = false;
+    try {
+      // Once paused, the extra account cannot accept a new job while history moves.
+      await oldRef.update({status: 'suspended', online: false}); paused = true;
+      const jobs = await getJobs();
+      if (jobs.docs.some(d => OPEN.includes(d.data().status))) throw {code: 'active-job'};
+      if (jobs.size > 450) throw {code: 'too-many-jobs'};
+      const claim = S.mode === 'firebase' ? await claimRef.get() : {exists: false};
+      if (claim.exists && ![fromId, intoId].includes(claim.data().washerId)) throw {code: 'duplicate-phone'};
+      const updatedClaim = {phone, washerId: intoId, ownerId: into.ownerId, createdAt: claim.exists ? claim.data().createdAt || now() : now()};
+      if (S.mode === 'firebase') {
+        const batch = DB.batch();
+        jobs.docs.forEach(d => batch.update(DB.doc('bookings/' + d.id), {washerId: intoId, updatedAt: now()}));
+        batch.set(claimRef, updatedClaim);
+        batch.delete(oldRef);
+        await batch.commit();
+      } else {
+        for (const d of jobs.docs) await DB.doc('bookings/' + d.id).update({washerId: intoId, updatedAt: now()});
+        await oldRef.delete();
+      }
+      paused = false;
+    } catch (e) {
+      if (paused) { try { await oldRef.update({status: from.status, online: !!from.online}); } catch (restoreError) { console.warn('Could not restore washer status', restoreError); } }
+      throw e;
+    }
+  }, 'Extra washer account merged. Booking history and mobile number now stay with one account.');
 }
 async function openBookingDrawer(id) {
   const b = S.bookings.find(x => x.id === id); if (!b) return;
@@ -2954,7 +3314,7 @@ async function payYoupi(b, btn) {
     // the gateway's page is then opened by its payment id.
     window.Youpi.pay({
       checkoutUrl: d.checkoutUrl || undefined, paymentId: d.paymentId, portalUrl: String(S.youpi.portalUrl).replace(/\/+$/, ''),
-      order_id: b.id, amount: b.price, name: 'Car Glow', description: b.pkgName + ' · ' + b.code,
+      order_id: b.id, amount: b.price, name: 'Clean Ova', description: b.pkgName + ' · ' + b.code,
       handler: () => { S.payState[b.id] = 'confirming'; renderAll(); },
       onClose: () => { if (S.payState[b.id] === 'opening') delete S.payState[b.id]; busyBtn(btn, false); renderAll(); }
     });
@@ -2983,7 +3343,7 @@ async function payRazorpay(b, btn) {
     await loadRazorpay();
     const fns = firebase.app().functions('asia-south1');
     const res = await fns.httpsCallable('createRazorpayOrder')({bookingId: b.id}), d = res.data;
-    const rzp = new window.Razorpay({key: d.keyId, amount: d.amount, currency: 'INR', order_id: d.orderId, name: 'Car Glow', description: b.pkgName + ' · ' + b.code,
+    const rzp = new window.Razorpay({key: d.keyId, amount: d.amount, currency: 'INR', order_id: d.orderId, name: 'Clean Ova', description: b.pkgName + ' · ' + b.code,
       prefill: {name: b.customerName, contact: S.me.phone ? '+91' + S.me.phone : '', email: S.me.email || ''}, theme: {color: '#1557FF'},
       handler: async r => {
         try { await fns.httpsCallable('verifyRazorpayPayment')({bookingId: b.id, razorpay_order_id: r.razorpay_order_id, razorpay_payment_id: r.razorpay_payment_id, razorpay_signature: r.razorpay_signature}); toast('Payment received. Thank you!'); }
@@ -3039,7 +3399,10 @@ async function act(t) {
     case 'pay': { const b = S.bookings.find(x => x.id === id); if (b) await payOnline(b, t); break; }
     case 'cust-cancel': if (confirmTap(t, 'Tap again to cancel')) await updateBooking(id, {status: 'cancelled', t_cancelled: now(), cancelledBy: 'customer'}, 'Booking cancelled'); break;
     case 'rate': await updateBooking(id, {rating: Number(t.dataset.v)}, 'Thanks for rating the wash!'); break;
-    case 'w-online': if (me) await updateWasher(me.id, {online: !me.online, lastSeen: now()}, me.online ? 'You are offline' : 'You are online. New requests will pop up here.'); break;
+    case 'w-online': if (me) {
+      if (!me.online && !await hasMyWasherPhoneClaim()) { toast('Phone reservation missing or linked elsewhere. Owner: open Washers to reserve or merge it.', 'warn'); break; }
+      await updateWasher(me.id, {online: !me.online, lastSeen: now()}, me.online ? 'You are offline' : 'You are online. New requests will pop up here.');
+    } break;
     case 'wiz-back': wizBack(); break;
     case 'upi-paid': await demoUpiPaid(); break;
     case 'upi-close': closeDemoUpi(); break;
@@ -3074,11 +3437,14 @@ async function act(t) {
     case 'close-drawer': closeDrawer(); break;
     case 'w-approve': await updateWasher(id, {status: 'approved'}, 'Washer approved. They can go online now.'); break;
     case 'w-suspend': await updateWasher(id, {status: 'suspended', online: false}, 'Washer paused'); break;
-    case 'w-remove': if (confirmTap(t, 'Tap again')) await write(() => DB.doc('washers/' + id).delete(), 'Washer removed'); break;
+    case 'reserve-phones': t.disabled = true; await reserveWasherPhones(); if (t.isConnected) t.disabled = false; break;
+    case 'w-merge': if (confirmTap(t, 'Tap again to merge')) await mergeDuplicateWasher(id, t.dataset.into); break;
+    case 'w-remove': if (confirmTap(t, 'Tap again')) await removeWasher(id); break;
     case 'inv-remove': if (confirmTap(t, 'Tap again')) await write(() => DB.doc('staffInvites/' + id).delete(), 'Invite removed'); break;
     case 'save-pricing': await savePricing(t); break;
     case 'publish-prices': t.disabled = true; await write(() => DB.doc('settings/pricing').set(Object.assign({}, DEFAULT_PRICING, {priceTable: priceTable(DEFAULT_PRICING), updatedAt: now()})), 'Prices published. Customers can book now.'); break;
     case 'load-samples': {
+      if (S.mode === 'firebase') { toast('Sample data is available only in the demo.', 'warn'); break; }
       t.disabled = true; const {ws, bs} = sampleDocs();
       await write(async () => { for (const w of ws) await DB.doc('washers/' + w.id).set(w.data);
         for (const b of bs) { await DB.doc('bookings/' + b.id).set(b.data); await DB.doc('bookings/' + b.id + '/private/details').set({phone: '', address: 'Sample address'}); await DB.doc('bookings/' + b.id + '/private/otp').set({code: b.otp}); } }, 'Sample washers and bookings added'); break;
@@ -3108,17 +3474,37 @@ async function savePricing(btn) {
 }
 async function assign(bid, wid) {
   const b = S.bookings.find(x => x.id === bid), w = S.washers.find(x => x.id === wid); if (!b || !w) return;
+  if (w.status !== 'approved') { toast('Approve this washer before assigning a job.', 'warn'); return; }
   const p = {washerId: wid}; if (b.status === 'requested') { p.status = 'accepted'; p.t_accepted = now(); }
   await updateBooking(bid, p, 'Assigned to ' + w.name);
   if (S.drawerId === bid) setTimeout(() => openBookingDrawer(bid), 300);
 }
 async function addInvite(e) {
   e.preventDefault();
-  const name = $('#inv-name').value.trim(), raw = $('#inv-phone').value.trim(), area = $('#inv-area').value, vehicle = $('#inv-vehicle').value;
-  const isMail = raw.includes('@'), phone = raw.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
-  if (!name || (isMail ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) : !/^[6-9]\d{9}$/.test(phone))) { toast('Add a name and a 10-digit mobile number or a Google email.', 'warn'); return; }
+  const name = $('#inv-name').value.trim().replace(/\s+/g, ' '), raw = $('#inv-phone').value.trim(), area = $('#inv-area').value, vehicle = $('#inv-vehicle').value;
+  const isMail = raw.includes('@'), compact = raw.replace(/[\s()-]/g, ''), phone = washerPhoneKey(compact);
+  if (!name || (isMail ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) : !/^(?:\+91)?[6-9]\d{9}$/.test(compact))) { toast('Add a full name and a valid 10-digit mobile number or Google email.', 'warn'); return; }
   const key = isMail ? raw.toLowerCase() : '+91' + phone;
-  const ok = await write(() => DB.doc('staffInvites/' + safeSeg(key)).set({name, area, vehicle, invitedAt: now(), invitedBy: S.uid}), name + ' added. They can sign in to the partner portal with ' + (isMail ? key : '+91 ' + phone) + '.');
+  if (otherWasherWithName(name) || S.invites.some(i => washerNameKey(i.name) === washerNameKey(name))) { toast('A washer or invitation with this full name already exists. Review the Washers list first.', 'warn'); return; }
+  if (isMail && S.washers.some(w => !w.sample && (userOf(w.ownerId) || {}).email?.toLowerCase() === key)) { toast('This Google email is already registered as a washer.', 'warn'); return; }
+  if (!isMail && otherWasherWithPhone(phone)) { toast('This mobile number is already registered as a washer.', 'warn'); return; }
+  if (S.invites.some(i => i.id === safeSeg(key))) { toast('This person has already been invited.', 'warn'); return; }
+  const ok = await write(async () => {
+    const ref = DB.doc('staffInvites/' + safeSeg(key));
+    const data = {name, area, vehicle, invitedAt: now(), invitedBy: S.uid};
+    if (S.mode === 'firebase') {
+      const claimRef = isMail ? null : DB.doc('washerPhones/' + phone);
+      await DB.runTransaction(async tx => {
+        const [oldInvite, claim] = await Promise.all([tx.get(ref), claimRef ? tx.get(claimRef) : Promise.resolve(null)]);
+        if (oldInvite.exists) throw {code: 'already-invited'};
+        if (claim && claim.exists) throw {code: 'duplicate-phone'};
+        tx.set(ref, data);
+      });
+    } else {
+      const oldInvite = await ref.get(); if (oldInvite.exists) throw {code: 'already-invited'};
+      await ref.set(data);
+    }
+  }, name + ' added. They can sign in to the partner portal with ' + (isMail ? key : '+91 ' + phone) + '.');
   if (ok) ['inv-name', 'inv-phone'].forEach(id => { S.dirty.delete(id); const el = document.getElementById(id); if (el) el.value = ''; });
 }
 
