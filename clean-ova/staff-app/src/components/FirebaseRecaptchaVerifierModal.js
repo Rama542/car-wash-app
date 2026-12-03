@@ -1,5 +1,6 @@
 import React from 'react';
-import { ActivityIndicator, Button, Modal, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Button, Modal, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
 const FIREBASE_WEB_SDK_VERSION = '8.0.0';
@@ -70,7 +71,8 @@ export default class FirebaseRecaptchaVerifierModal extends React.Component {
               source={{ baseUrl: `https://${String(firebaseConfig.authDomain).replace(/^https?:\/\//, '').replace(/\/+$/, '')}`, html: recaptchaHtml(firebaseConfig) }}
               originWhitelist={['*']}
               javaScriptEnabled
-              mixedContentMode="always"
+              mixedContentMode="never"
+              onShouldStartLoadWithRequest={request => /^(https:|about:)/i.test(String(request.url || ''))}
               scalesPageToFit
               automaticallyAdjustContentInsets
               onMessage={this.onMessage}

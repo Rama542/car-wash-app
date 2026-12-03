@@ -32,6 +32,23 @@ export function bookingInterval(input) {
   return { start, end: new Date(start.getTime() + BOOKING_SLOT_MINUTES * 60_000) };
 }
 
+// Slot times are India wall-clock times stored without an offset (see bookingInterval).
+const IST_OFFSET_MS = 330 * 60_000;
+export const MAX_ADVANCE_BOOKING_DAYS = 30;
+
+// Capacity is counted per exact time_slot, so off-grid times (09:07) would
+// each get a fresh washer pool. Only 30-minute grid slots are bookable.
+export const SLOT_TIME_PATTERN = /^([01]\d|2[0-3]):(00|30)$/;
+
+export function slotTimingError(input, now = Date.now()) {
+  const { start } = bookingInterval(input);
+  if (!SLOT_TIME_PATTERN.test(String(input.time_slot))) return 'Choose a slot that starts on the hour or half hour.';
+  const indiaNow = now + IST_OFFSET_MS;
+  if (start.getTime() <= indiaNow) return 'This time slot has already started. Please choose a later time.';
+  if (start.getTime() > indiaNow + MAX_ADVANCE_BOOKING_DAYS * 86_400_000) return `Bookings can be made up to ${MAX_ADVANCE_BOOKING_DAYS} days ahead.`;
+  return null;
+}
+
 export function intervalsOverlap(existingStart, existingEnd, requestedStart, requestedEnd) {
   return new Date(existingStart).getTime() < new Date(requestedEnd).getTime() &&
     new Date(existingEnd).getTime() > new Date(requestedStart).getTime();

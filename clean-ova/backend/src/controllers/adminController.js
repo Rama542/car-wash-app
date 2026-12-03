@@ -1,4 +1,5 @@
 import { db } from '../config/db.js';
+import { clearAuthCache } from '../middleware/auth.js';
 import { mergeWasherInFirestore, reserveWasherPhonesInFirestore, setWasherStatusInFirestore } from '../services/washerRegistry.js';
 import { normalizeName, normalizePhone } from '../utils/washer.js';
 
@@ -40,13 +41,15 @@ export async function assignStaff(req, res, next) {
   try {
     connection = await db.getConnection();
     await connection.beginTransaction();
-    const [[booking]] = await connection.execute('SELECT id,booking_date,time_slot FROM bookings WHERE id=? FOR UPDATE', [req.body.booking_id]);
+    const [[booking]] = await connection.execute('SELECT id,booking_date,time_slot,booking_state,job_status FROM bookings WHERE id=? FOR UPDATE', [req.body.booking_id]);
     if (!booking) { await connection.rollback(); return res.status(404).json({ error: 'Booking not found' }); }
-    const [conflicts] = await connection.execute("SELECT id FROM bookings WHERE staff_id=? AND booking_date=? AND time_slot=? AND job_status IN ('assigned','in_progress') FOR UPDATE", [req.body.staff_id, booking.booking_date, booking.time_slot]);
+    if (booking.booking_state !== 'confirmed') { await connection.rollback(); return res.status(409).json({ error: 'Only a paid, confirmed booking can be assigned.' }); }
+    if (booking.job_status !== 'assigned') { await connection.rollback(); return res.status(409).json({ error: `This job is already ${String(booking.job_status).replace('_', ' ')}.` }); }
+    const [conflicts] = await connection.execute("SELECT id FROM bookings WHERE id<>? AND staff_id=? AND booking_date=? AND time_slot=? AND job_status IN ('assigned','in_progress') FOR UPDATE", [booking.id, req.body.staff_id, booking.booking_date, booking.time_slot]);
     if (conflicts.length) { await connection.rollback(); return res.status(409).json({ error: 'Staff already booked at this slot' }); }
-    const [staff] = await connection.execute('SELECT id FROM staff WHERE id=? AND status="active" FOR UPDATE', [req.body.staff_id]);
-    if (!staff.length) { await connection.rollback(); return res.status(422).json({ error: 'Active staff not found' }); }
-    await connection.execute('UPDATE bookings SET staff_id=?,job_status="assigned" WHERE id=?', [req.body.staff_id, req.body.booking_id]);
+    const [staff] = await connection.execute("SELECT id FROM staff WHERE id=? AND status='active' AND approval_status='approved' FOR UPDATE", [req.body.staff_id]);
+    if (!staff.length) { await connection.rollback(); return res.status(422).json({ error: 'Active, approved washer not found' }); }
+    await connection.execute("UPDATE bookings SET staff_id=?,job_status='assigned' WHERE id=?", [req.body.staff_id, req.body.booking_id]);
     await connection.commit();
     res.json({ success: true });
   } catch (error) {
@@ -88,6 +91,7 @@ export async function setStaffStatus(req, res, next) {
     if (status === 'active' && (row.merged_into_staff_id || row.approval_status === 'merged')) throw problem('A merged account cannot be reactivated.');
     const approval = status === 'active' ? 'approved' : (row.approval_status === 'pending' ? 'pending' : 'suspended');
     await db.execute('UPDATE staff SET status=?,approval_status=? WHERE id=?', [status, approval, req.body.staff_id]);
+    clearAuthCache('staff', req.body.staff_id);
     await setWasherStatusInFirestore({ uid: row.firebase_uid, status: status === 'active' ? 'approved' : 'suspended', online: false });
     res.json({ success: true });
   } catch (error) { next(error); }
@@ -133,8 +137,8 @@ export async function reservePhones(req, res, next) {
   try {
     connection = await db.getConnection();
     await connection.beginTransaction();
-    const [staff] = await db.execute("SELECT id,name,email,phone,firebase_uid,status,approval_status,created_at FROM staff WHERE approval_status<>'merged' ORDER BY id");
-    const [openRows] = await db.execute("SELECT staff_id,COUNT(*) total FROM bookings WHERE staff_id IS NOT NULL AND job_status IN ('assigned','in_progress') GROUP BY staff_id");
+    const [staff] = await connection.execute("SELECT id,name,email,phone,firebase_uid,status,approval_status,created_at FROM staff WHERE approval_status<>'merged' ORDER BY id");
+    const [openRows] = await connection.execute("SELECT staff_id,COUNT(*) total FROM bookings WHERE staff_id IS NOT NULL AND job_status IN ('assigned','in_progress') GROUP BY staff_id");
     const openCounts = new Map(openRows.map(row => [row.staff_id, Number(row.total)]));
     const groups = new Map();
     for (const row of staff) {
@@ -208,6 +212,7 @@ export async function mergeStaff(req, res, next) {
       [sourceId, targetId, moved.affectedRows, sourcePhone || null, String(req.body.note || '').slice(0, 255) || null, req.user.email || null]
     );
     await connection.commit();
+    clearAuthCache('staff', sourceId);
     mirror = { fromUid: source.firebase_uid, intoUid: target.firebase_uid };
     await mergeWasherInFirestore(mirror);
     res.json({ success: true, bookingsMoved: moved.affectedRows, sourceId, targetId });

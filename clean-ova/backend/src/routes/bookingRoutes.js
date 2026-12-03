@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CAR_MODELS, formatPlate, OTHER_MODEL, validCarModel } from '../utils/carDetails.js';
 import { availability, carModels, checkPincode, createOrder, pricing, verifyPayment } from '../controllers/bookingController.js';
 import { requireAuth } from '../middleware/auth.js';
+import { SLOT_TIME_PATTERN } from '../utils/vehicleBooking.js';
 import { validate } from '../middleware/validate.js';
 
 const r = Router();
@@ -18,7 +19,7 @@ const legacyBooking = z.object({
   latitude: z.coerce.number().min(-90).max(90).optional(),
   longitude: z.coerce.number().min(-180).max(180).optional(),
   booking_date: z.string().date(),
-  time_slot: z.string().regex(/^\d{2}:\d{2}$/)
+  time_slot: z.string().regex(SLOT_TIME_PATTERN, 'Choose a slot that starts on the hour or half hour.')
 }).superRefine((value, context) => {
   if (!validCarModel(value.car_type, value.car_model)) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ['car_model'], message: 'Select a valid car model for this vehicle type.' });
@@ -30,10 +31,15 @@ const legacyBooking = z.object({
 
 r.get('/car-models', carModels);
 r.post('/check-pincode', validate(z.object({ pincode: z.string().regex(/^\d{6}$/) })), checkPincode);
-r.get('/get-pricing', pricing);
-r.post('/check-slot-availability', validate(z.object({
+r.get('/get-pricing', (req, res, next) => {
+  // Express parses ?car_type[]=x into arrays/objects; only a known car type (or none) may reach SQL.
+  const carType = req.query.car_type;
+  if (carType !== undefined && carType !== '' && !car.safeParse(carType).success) return res.status(422).json({ error: 'Invalid request' });
+  return next();
+}, pricing);
+r.post('/check-slot-availability', requireAuth('customer'), validate(z.object({
   date: z.string().date(),
-  time_slot: z.string().regex(/^\d{2}:\d{2}$/),
+  time_slot: z.string().regex(SLOT_TIME_PATTERN),
   pincode: z.string().regex(/^\d{6}$/),
   registration_plate: z.string().trim().max(32)
 }).superRefine((value, context) => {

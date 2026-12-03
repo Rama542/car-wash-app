@@ -3,11 +3,11 @@ import { db } from '../config/db.js';
 import { notify } from '../utils/fcm.js';
 import { getPaymentProvider } from './provider.js';
 import { OPEN_PAYMENT_STATUSES, PaymentVerificationError } from './upi.js';
-import { assertVehicleSlotAvailable } from '../services/vehicleBookingGuard.js';
+import { assertVehicleSlotAvailable, lockSlotCapacity } from '../services/vehicleBookingGuard.js';
 
 const PAYMENT_SELECT = `
   SELECT p.*, b.booking_code, b.car_type, b.car_model, b.registration_plate, b.service_type, b.address, b.pincode, b.booking_date, b.time_slot, b.start_otp,
-         b.customer_lat, b.customer_lng, b.booking_state, b.payment_hold_until, b.payment_status AS booking_payment_status, u.fcm_token,
+         b.customer_lat, b.customer_lng, b.booking_state, b.staff_id, b.job_status, b.payment_hold_until, b.payment_status AS booking_payment_status, u.fcm_token,
          c.code AS coupon_code
   FROM payments p
   JOIN bookings b ON b.id=p.booking_id
@@ -28,6 +28,9 @@ export async function writePaymentAudit(connection, paymentId, actorType, actorI
 export function paymentResponse(payment) {
   if (!payment) return null;
   const pending = isOpen(payment.payment_status);
+  const hostedCheckout = payment.provider === 'razorpay';
+  const mode = payment.provider === 'sandbox' ? 'sandbox'
+    : hostedCheckout && !String(process.env.RAZORPAY_KEY_ID || '').startsWith('rzp_live_') ? 'test' : 'production';
   return {
     id: payment.payment_reference,
     paymentReference: payment.payment_reference,
@@ -36,13 +39,14 @@ export function paymentResponse(payment) {
     status: payment.payment_status,
     providerStatus: payment.provider_status,
     failureReason: payment.failure_reason,
-    mode: payment.provider === 'sandbox' ? 'sandbox' : 'production',
+    mode,
     expiresAt: payment.expires_at,
     verifiedAt: payment.verified_at,
     amountInPaise: Number(payment.amount_in_paise),
     currency: payment.currency,
-    intentUri: pending ? payment.upi_intent_uri : null,
-    qrPayload: pending ? payment.upi_intent_uri : null,
+    checkoutUrl: pending && hostedCheckout ? payment.upi_intent_uri : null,
+    intentUri: pending && !hostedCheckout ? payment.upi_intent_uri : null,
+    qrPayload: pending && !hostedCheckout ? payment.upi_intent_uri : null,
     booking: {
       code: payment.booking_code,
       vehicle: payment.car_type,
@@ -66,6 +70,8 @@ export function paymentResponse(payment) {
       payableAmountPaise: Number(payment.amount_in_paise),
       couponCode: payment.coupon_code || null
     },
+    staffAssigned: Boolean(payment.staff_id),
+    jobStatus: payment.job_status || null,
     receipt: payment.payment_status === 'SUCCESS' ? {
       bookingCode: payment.booking_code,
       paymentReference: payment.payment_reference,
@@ -117,7 +123,34 @@ export async function expirePaymentIfNeeded(paymentReference) {
   }
 }
 
-async function couponCanBeRedeemed(connection, payment) {
+const LATE_OR_CLOSED = payment => !isOpen(payment.payment_status) || new Date(payment.expires_at).getTime() <= Date.now();
+
+/**
+ * How many times a coupon is used, overall and by one customer. With
+ * includeHolds, unexpired unpaid payments that carry the coupon also count, so
+ * two customers racing for the last use of a coupon cannot both be quoted the
+ * discount. Call it only while holding the coupon lock (see quoteForBooking).
+ */
+export async function couponUsage(connection, couponId, userId, { includeHolds = false, excludePaymentId = 0 } = {}) {
+  const [[redeemed]] = await connection.execute(
+    'SELECT COUNT(*) AS total, COALESCE(SUM(user_id=?),0) AS mine FROM coupon_redemptions WHERE coupon_id=?',
+    [userId, couponId]
+  );
+  let total = Number(redeemed.total);
+  let mine = Number(redeemed.mine);
+  if (includeHolds) {
+    const [[held]] = await connection.execute(
+      `SELECT COUNT(*) AS total, COALESCE(SUM(user_id=?),0) AS mine FROM payments
+       WHERE coupon_id=? AND id<>? AND payment_status IN ('CREATED','PENDING','VERIFYING') AND expires_at>UTC_TIMESTAMP()`,
+      [userId, couponId, excludePaymentId || 0]
+    );
+    total += Number(held.total);
+    mine += Number(held.mine);
+  }
+  return { total, mine };
+}
+
+async function couponCanBeRedeemed(connection, payment, { late = false } = {}) {
   if (!payment.coupon_id) return { allowed: true };
   const [[coupon]] = await connection.execute('SELECT * FROM coupons WHERE id=? FOR UPDATE', [payment.coupon_id]);
   if (!coupon || !coupon.is_active) return { allowed: false, reason: 'Coupon is no longer active' };
@@ -128,10 +161,10 @@ async function couponCanBeRedeemed(connection, payment) {
   if (coupon.applicable_service_type && coupon.applicable_service_type !== payment.service_type) {
     return { allowed: false, reason: 'Coupon does not apply to this service' };
   }
-  const [[total]] = await connection.execute('SELECT COUNT(*) AS count FROM coupon_redemptions WHERE coupon_id=?', [coupon.id]);
-  const [[customer]] = await connection.execute('SELECT COUNT(*) AS count FROM coupon_redemptions WHERE coupon_id=? AND user_id=?', [coupon.id, payment.user_id]);
-  if (coupon.usage_limit !== null && Number(total.count) >= Number(coupon.usage_limit)) return { allowed: false, reason: 'Coupon usage limit was reached' };
-  if (coupon.per_user_limit !== null && Number(customer.count) >= Number(coupon.per_user_limit)) return { allowed: false, reason: 'Coupon has already been used by this customer' };
+  // A late payment lost its hold, so customers holding the coupon now come first.
+  const usage = await couponUsage(connection, coupon.id, payment.user_id, { includeHolds: late, excludePaymentId: payment.id });
+  if (coupon.usage_limit !== null && usage.total >= Number(coupon.usage_limit)) return { allowed: false, reason: 'Coupon usage limit was reached' };
+  if (coupon.per_user_limit !== null && usage.mine >= Number(coupon.per_user_limit)) return { allowed: false, reason: 'Coupon has already been used by this customer' };
   if (coupon.first_booking_only) {
     const [[bookings]] = await connection.execute(`SELECT COUNT(*) AS count FROM bookings WHERE user_id=? AND payment_status='paid' AND id<>?`, [payment.user_id, payment.booking_id]);
     if (Number(bookings.count) > 0) return { allowed: false, reason: 'Coupon is only valid on a first booking' };
@@ -140,6 +173,7 @@ async function couponCanBeRedeemed(connection, payment) {
 }
 
 async function slotIsStillAvailable(connection, payment) {
+  await lockSlotCapacity(connection, payment);
   const [[staff]] = await connection.execute(`SELECT COUNT(*) AS count FROM staff WHERE status='active'`);
   const [[reserved]] = await connection.execute(
     `SELECT COUNT(*) AS count FROM bookings
@@ -150,25 +184,72 @@ async function slotIsStillAvailable(connection, payment) {
   return Number(staff.count) > Number(reserved.count);
 }
 
-async function createRefundResolution(connection, payment, reason) {
+/**
+ * Money arrived but the booking cannot be honoured. Records the provider ids
+ * (needed to refund at Razorpay) and a REFUND_REQUIRED refund row; the refund
+ * itself is sent after commit by sendRequiredRefund and retried by the reconciler.
+ */
+async function createRefundResolution(connection, payment, result, reason) {
   const reference = refundReference();
   await connection.execute(
     `INSERT INTO refunds(payment_id,refund_reference,amount_in_paise,refund_status,reason)
-     VALUES(?,?,?,'REFUND_PENDING',?)`,
-    [payment.id, reference, payment.amount_in_paise, reason]
+     VALUES(?,?,?,'REFUND_REQUIRED',?)`,
+    [payment.id, reference, payment.amount_in_paise, reason.slice(0, 255)]
   );
   await connection.execute(
-    `UPDATE payments SET payment_status='REFUND_PENDING', failure_reason=?, verified_at=COALESCE(verified_at,UTC_TIMESTAMP()) WHERE id=?`,
-    [reason, payment.id]
+    `UPDATE payments SET payment_status='REFUND_PENDING', provider_status=?, bank_transaction_id=COALESCE(bank_transaction_id,?),
+       upi_transaction_id=COALESCE(upi_transaction_id,?), rrn=COALESCE(rrn,?), failure_reason=?, verified_at=COALESCE(verified_at,UTC_TIMESTAMP())
+     WHERE id=?`,
+    [result.providerStatus || 'SUCCESS', result.bankTransactionId || null, result.upiTransactionId || null, result.rrn || null, reason.slice(0, 255), payment.id]
   );
   await connection.execute(`UPDATE bookings SET booking_state='cancelled', payment_status='refunded', job_status='cancelled' WHERE id=?`, [payment.booking_id]);
   await writePaymentAudit(connection, payment.id, 'system', null, 'refund_resolution_required', { refundReference: reference, reason });
   return reference;
 }
 
+/**
+ * Sends one REFUND_REQUIRED refund to the provider. The row is claimed with a
+ * conditional UPDATE first, so concurrent callers can never send it twice.
+ */
+export async function sendRequiredRefund(refundRef) {
+  const [claim] = await db.execute(`UPDATE refunds SET refund_status='PROCESSING' WHERE refund_reference=? AND refund_status='REFUND_REQUIRED'`, [refundRef]);
+  if (!claim.affectedRows) return null;
+  const [[row]] = await db.execute(
+    'SELECT r.amount_in_paise, r.reason, p.payment_reference FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE r.refund_reference=?',
+    [refundRef]
+  );
+  const payment = await findPayment(row.payment_reference);
+  try {
+    const provider = getPaymentProvider();
+    if (provider.id !== payment.provider) throw new PaymentVerificationError('Payment provider changed; refund manually');
+    const providerResult = await provider.processRefund({ payment, amountInPaise: Number(row.amount_in_paise), reason: row.reason });
+    const status = providerResult.status || 'REFUND_PENDING';
+    await db.execute(
+      `UPDATE refunds SET refund_status=?, provider_refund_id=?, processed_at=IF(?='REFUNDED',UTC_TIMESTAMP(),NULL) WHERE refund_reference=?`,
+      [status, providerResult.providerRefundId || null, status, refundRef]
+    );
+    if (status === 'REFUNDED') await db.execute(`UPDATE payments SET payment_status='REFUNDED' WHERE id=? AND payment_status='REFUND_PENDING'`, [payment.id]);
+    await writePaymentAudit(db, payment.id, 'system', null, 'auto_refund_sent', { refundReference: refundRef, status, providerRefundId: providerResult.providerRefundId || null });
+    return status;
+  } catch (error) {
+    await db.execute(`UPDATE refunds SET refund_status='REFUND_REQUIRED' WHERE refund_reference=? AND refund_status='PROCESSING'`, [refundRef]);
+    await writePaymentAudit(db, payment.id, 'system', null, 'auto_refund_failed', { refundReference: refundRef, error: String(error.message).slice(0, 200) }).catch(() => {});
+    return 'REFUND_REQUIRED';
+  }
+}
+
+export async function retryRequiredRefunds(limit = 20) {
+  const safeLimit = Math.min(Math.max(Math.trunc(Number(limit)) || 20, 1), 100);
+  const [rows] = await db.execute(`SELECT refund_reference FROM refunds WHERE refund_status='REFUND_REQUIRED' ORDER BY created_at ASC LIMIT ${safeLimit}`);
+  const outcome = [];
+  for (const { refund_reference: reference } of rows) outcome.push({ refundReference: reference, status: await sendRequiredRefund(reference) });
+  return outcome;
+}
+
 export async function applyProviderResult({ paymentReference, result, source = 'verification' }) {
   let connection;
   let notification;
+  let refundToSend;
   try {
     connection = await db.getConnection();
     await connection.beginTransaction();
@@ -176,9 +257,13 @@ export async function applyProviderResult({ paymentReference, result, source = '
     if (!payment) throw new PaymentVerificationError('Payment was not found');
     const status = String(result.status || 'PENDING').toUpperCase();
 
-    if (payment.payment_status === 'SUCCESS' || payment.payment_status === 'REFUNDED' || payment.payment_status === 'REFUND_PENDING') {
+    // Terminal money states never move again, whatever a replayed event says.
+    if (['SUCCESS', 'REFUND_PENDING', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(payment.payment_status)) {
       await connection.commit();
       return await findPayment(paymentReference);
+    }
+    if (result.providerOrderId && payment.provider_order_id && String(result.providerOrderId) !== String(payment.provider_order_id)) {
+      throw new PaymentVerificationError('Provider order reference does not match');
     }
 
     if (status === 'PENDING') {
@@ -204,27 +289,26 @@ export async function applyProviderResult({ paymentReference, result, source = '
       throw new PaymentVerificationError('Provider payment amount or currency does not match the server-created payment');
     }
 
-    const coupon = await couponCanBeRedeemed(connection, payment);
-    if (!coupon.allowed) {
-      await createRefundResolution(connection, payment, `Payment verified, but ${coupon.reason.toLowerCase()}`);
+    // Money that arrives after the hold lapsed (or after FAILED/EXPIRED) has no reserved slot or coupon.
+    const late = LATE_OR_CLOSED(payment);
+    const resolve = async reason => {
+      refundToSend = await createRefundResolution(connection, payment, result, reason);
       await connection.commit();
-      return await findPayment(paymentReference);
-    }
+      return findPayment(paymentReference);
+    };
+
+    const coupon = await couponCanBeRedeemed(connection, payment, { late });
+    if (!coupon.allowed) return await resolve(`Payment verified, but ${coupon.reason.toLowerCase()}`);
 
     try {
       await assertVehicleSlotAvailable(connection, payment, { excludeBookingId: payment.booking_id, expectedUserId: payment.user_id });
     } catch (error) {
-      if (error.status !== 409) throw error;
-      await createRefundResolution(connection, payment, 'Vehicle slot became unavailable before payment confirmation');
-      await connection.commit();
-      return await findPayment(paymentReference);
+      if (error.status !== 409 && error.status !== 422) throw error;
+      return await resolve('Vehicle slot became unavailable before payment confirmation');
     }
 
-    const wasExpired = new Date(payment.expires_at).getTime() <= Date.now();
-    if (wasExpired && !(await slotIsStillAvailable(connection, payment))) {
-      await createRefundResolution(connection, payment, 'Payment was received after the slot reservation expired and the slot is unavailable');
-      await connection.commit();
-      return await findPayment(paymentReference);
+    if (late && !(await slotIsStillAvailable(connection, payment))) {
+      return await resolve('Payment was received after the slot reservation expired and the slot is unavailable');
     }
 
     await connection.execute(
@@ -233,7 +317,7 @@ export async function applyProviderResult({ paymentReference, result, source = '
       [result.providerStatus || 'SUCCESS', result.bankTransactionId || null, result.upiTransactionId || null, result.rrn || null, payment.id]
     );
     await connection.execute(
-      `UPDATE bookings SET payment_status='paid', booking_state='confirmed', payment_hold_until=NULL WHERE id=?`,
+      `UPDATE bookings SET payment_status='paid', booking_state='confirmed', job_status=IF(job_status='cancelled','assigned',job_status), payment_hold_until=NULL WHERE id=?`,
       [payment.booking_id]
     );
     if (payment.coupon_id) {
@@ -246,17 +330,19 @@ export async function applyProviderResult({ paymentReference, result, source = '
     await writePaymentAudit(connection, payment.id, 'provider', payment.provider, `${source}_success`, {
       bankTransactionId: result.bankTransactionId || null,
       upiTransactionId: result.upiTransactionId || null,
-      rrn: result.rrn || null
+      rrn: result.rrn || null,
+      late
     });
     await connection.commit();
     notification = { token: payment.fcm_token, bookingCode: payment.booking_code };
     return await findPayment(paymentReference);
   } catch (error) {
-    if (connection) await connection.rollback();
+    if (connection) await connection.rollback().catch(() => {});
     throw error;
   } finally {
     connection?.release();
     if (notification) notify(notification.token, `Payment received for booking ${notification.bookingCode}. Your Clean Ova wash is confirmed.`).catch(console.error);
+    if (refundToSend) sendRequiredRefund(refundToSend).catch(error => console.error('Automatic refund failed:', error.message));
   }
 }
 
@@ -270,9 +356,10 @@ export async function verifyPaymentWithProvider(paymentReference) {
 }
 
 export async function reconcileOpenPayments(limit = 20) {
+  const safeLimit = Math.min(Math.max(Math.trunc(Number(limit)) || 20, 1), 100);
+  // LIMIT is inlined (a clamped integer): MySQL 8.0.22+ rejects a bound LIMIT parameter from mysql2 execute().
   const [rows] = await db.execute(
-    `SELECT payment_reference FROM payments WHERE payment_status IN ('CREATED','PENDING','VERIFYING') ORDER BY created_at ASC LIMIT ?`,
-    [Math.min(Math.max(Number(limit) || 20, 1), 100)]
+    `SELECT payment_reference FROM payments WHERE payment_status IN ('CREATED','PENDING','VERIFYING') ORDER BY created_at ASC LIMIT ${safeLimit}`
   );
   const outcome = [];
   for (const { payment_reference: paymentReference } of rows) {
@@ -295,38 +382,77 @@ export async function reconcileOpenPayments(limit = 20) {
       outcome.push({ paymentReference, status: 'ERROR', error: error.message });
     }
   }
+  await retryRequiredRefunds(safeLimit).catch(error => console.error('Refund retry failed:', error.message));
   return outcome;
 }
 
+const REFUND_COMMITTED_STATUSES = "('PROCESSING','REFUND_REQUIRED','REFUND_PENDING','PARTIALLY_REFUNDED','REFUNDED')";
+
+/**
+ * Admin refund. The payment is claimed (status REFUND_PENDING + a PROCESSING
+ * refund row) inside a locked transaction BEFORE the provider is called, so two
+ * concurrent refund clicks cannot both send money back, and the amount can
+ * never exceed what is left after earlier refunds.
+ */
 export async function requestProviderRefund({ paymentReference, amountInPaise, reason, adminEmail }) {
-  const payment = await findPayment(paymentReference);
-  if (!payment) throw new PaymentVerificationError('Payment was not found');
-  if (!['SUCCESS', 'PARTIALLY_REFUNDED'].includes(payment.payment_status)) throw new PaymentVerificationError('Only a verified payment can be refunded');
-  const requested = amountInPaise || Number(payment.amount_in_paise);
-  if (!Number.isSafeInteger(Number(requested)) || Number(requested) < 1 || Number(requested) > Number(payment.amount_in_paise)) {
-    throw new PaymentVerificationError('Refund amount is invalid');
-  }
-  const provider = getPaymentProvider();
-  const providerResult = await provider.processRefund({ payment, amountInPaise: Number(requested), reason });
+  const requestedRaw = amountInPaise === undefined || amountInPaise === null || amountInPaise === '' ? null : Number(amountInPaise);
+  if (requestedRaw !== null && (!Number.isSafeInteger(requestedRaw) || requestedRaw < 1)) throw new PaymentVerificationError('Refund amount is invalid');
   let connection;
+  let claimed;
   try {
     connection = await db.getConnection();
     await connection.beginTransaction();
     const locked = await findPayment(paymentReference, connection, true);
-    if (!locked || !['SUCCESS', 'PARTIALLY_REFUNDED'].includes(locked.payment_status)) throw new PaymentVerificationError('Payment is no longer eligible for a refund');
+    if (!locked) throw new PaymentVerificationError('Payment was not found');
+    if (!['SUCCESS', 'PARTIALLY_REFUNDED'].includes(locked.payment_status)) throw new PaymentVerificationError('Only a verified payment can be refunded');
+    const [[refunded]] = await connection.execute(
+      `SELECT COALESCE(SUM(amount_in_paise),0) AS total FROM refunds WHERE payment_id=? AND refund_status IN ${REFUND_COMMITTED_STATUSES}`,
+      [locked.id]
+    );
+    const remaining = Number(locked.amount_in_paise) - Number(refunded.total);
+    const requested = requestedRaw ?? remaining;
+    if (remaining < 1 || requested > remaining) throw new PaymentVerificationError('Refund amount is invalid');
     const reference = refundReference();
     await connection.execute(
-      `INSERT INTO refunds(payment_id,refund_reference,provider_refund_id,amount_in_paise,refund_status,reason,requested_by)
-       VALUES(?,?,?,?,?,?,NULL)`,
-      [locked.id, reference, providerResult.providerRefundId || null, requested, providerResult.status || 'REFUND_PENDING', reason]
+      `INSERT INTO refunds(payment_id,refund_reference,amount_in_paise,refund_status,reason,requested_by) VALUES(?,?,?,'PROCESSING',?,NULL)`,
+      [locked.id, reference, requested, reason]
     );
     await connection.execute(`UPDATE payments SET payment_status='REFUND_PENDING' WHERE id=?`, [locked.id]);
-    await connection.execute(`UPDATE bookings SET booking_state='cancelled', payment_status='refunded', job_status='cancelled' WHERE id=?`, [locked.booking_id]);
-    await writePaymentAudit(connection, locked.id, 'admin', adminEmail, 'refund_requested', { refundReference: reference, amountInPaise: requested, reason });
+    await writePaymentAudit(connection, locked.id, 'admin', adminEmail, 'refund_claimed', { refundReference: reference, amountInPaise: requested, reason });
     await connection.commit();
-    return { refundReference: reference, status: providerResult.status || 'REFUND_PENDING' };
+    claimed = { payment: locked, reference, requested, previousStatus: locked.payment_status };
   } catch (error) {
-    if (connection) await connection.rollback();
+    if (connection) await connection.rollback().catch(() => {});
+    throw error;
+  } finally {
+    connection?.release();
+  }
+
+  const { payment, reference, requested, previousStatus } = claimed;
+  let providerResult;
+  try {
+    providerResult = await getPaymentProvider().processRefund({ payment, amountInPaise: requested, reason });
+  } catch (error) {
+    // Nothing was refunded: release the claim so the owner can try again.
+    await db.execute(`UPDATE refunds SET refund_status='FAILED' WHERE refund_reference=?`, [reference]);
+    await db.execute(`UPDATE payments SET payment_status=? WHERE id=? AND payment_status='REFUND_PENDING'`, [previousStatus, payment.id]);
+    await writePaymentAudit(db, payment.id, 'admin', adminEmail, 'refund_failed', { refundReference: reference, error: String(error.message).slice(0, 200) }).catch(() => {});
+    throw error;
+  }
+  const status = providerResult.status || 'REFUND_PENDING';
+  try {
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+    await connection.execute(
+      `UPDATE refunds SET provider_refund_id=?, refund_status=?, processed_at=IF(?='REFUNDED',UTC_TIMESTAMP(),NULL) WHERE refund_reference=?`,
+      [providerResult.providerRefundId || null, status, status, reference]
+    );
+    await connection.execute(`UPDATE bookings SET booking_state='cancelled', payment_status='refunded', job_status='cancelled' WHERE id=?`, [payment.booking_id]);
+    await writePaymentAudit(connection, payment.id, 'admin', adminEmail, 'refund_requested', { refundReference: reference, amountInPaise: requested, reason });
+    await connection.commit();
+    return { refundReference: reference, status };
+  } catch (error) {
+    if (connection) await connection.rollback().catch(() => {});
     throw error;
   } finally {
     connection?.release();

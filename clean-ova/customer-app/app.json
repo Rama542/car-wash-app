@@ -1,1 +1,37 @@
-{"expo":{"name":"Clean Ova","slug":"clean-ova-customer","version":"1.0.0","orientation":"portrait","android":{"package":"com.clean.ova.customer","versionCode":1},"ios":{"bundleIdentifier":"com.clean.ova.customer"}}}
+{
+  "expo": {
+    "name": "Clean Ova",
+    "slug": "clean-ova-customer",
+    "owner": "ramasasankgudipati",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "com.clean.ova.customer",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0e7a8c"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.clean.ova.customer"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "6107bae0-8934-40d7-99ab-09f8a802d9be"
+      }
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#0e7a8c"
+        }
+      ]
+    ]
+  }
+}

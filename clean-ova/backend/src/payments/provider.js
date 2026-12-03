@@ -1,4 +1,5 @@
 import { buildUpiIntentUri, PaymentConfigurationError, PaymentVerificationError, signHmac, signaturesMatch } from './upi.js';
+import { razorpayProvider } from './razorpayProvider.js';
 
 const required = (value, label) => {
   if (!value) throw new PaymentConfigurationError(`${label} is not configured`);
@@ -116,6 +117,8 @@ function unconfiguredBankProvider(providerName) {
 export function getPaymentProvider() {
   const mode = (process.env.PAYMENT_MODE || 'sandbox').toLowerCase();
   const providerName = (process.env.PAYMENT_PROVIDER || 'direct_upi').toLowerCase();
+  // Razorpay picks test or live from the key itself (rzp_test_ / rzp_live_).
+  if (providerName === 'razorpay') return razorpayProvider();
   if (mode === 'sandbox') return sandboxProvider();
   return unconfiguredBankProvider(providerName);
 }

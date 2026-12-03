@@ -3,11 +3,14 @@ import { washerDocId } from '../utils/washer.js';
 
 const store = () => (firebaseConfigured ? admin.firestore() : null);
 const stamp = () => admin.firestore.FieldValue.serverTimestamp();
+// Firestore document ids built from phones must be plain digits, never a path like "a/b".
+export const safePhone = value => (/^\d{6,15}$/.test(String(value || '')) ? String(value) : '');
 const conflict = message => Object.assign(new Error(message), { status: 409, code: 'duplicate-phone' });
 
 export async function reserveWasherInFirestore({ uid, name, phone, email, area, vehicle, status }) {
   const db = store();
   if (!db) return { skipped: true };
+  if (!safePhone(phone) || washerDocId(uid) === 'w_') throw Object.assign(new Error('Invalid washer phone or account'), { status: 422 });
   const wid = washerDocId(uid);
   const claimRef = db.doc(`washerPhones/${phone}`);
   const washerRef = db.doc(`washers/${wid}`);
@@ -28,7 +31,7 @@ export async function reserveWasherInFirestore({ uid, name, phone, email, area, 
 
 export async function releaseWasherInFirestore({ uid, phone }) {
   const db = store();
-  if (!db || !uid || !phone) return { skipped: true };
+  if (!db || !uid || !safePhone(phone)) return { skipped: true };
   const wid = washerDocId(uid);
   const claimRef = db.doc(`washerPhones/${phone}`);
   await db.runTransaction(async tx => {
@@ -53,7 +56,7 @@ export async function reserveWasherPhonesInFirestore(claims) {
   if (!db || !claims?.length) return { skipped: true };
   const batch = db.batch();
   for (const item of claims) {
-    if (!item.phone || !item.washerId) continue;
+    if (!safePhone(item.phone) || !/^w_[A-Za-z0-9_-]+$/.test(String(item.washerId || ''))) continue;
     batch.set(db.doc(`washerPhones/${item.phone}`), {
       phone: item.phone,
       washerId: item.washerId,
@@ -77,9 +80,10 @@ export async function mergeWasherInFirestore({ fromUid, intoUid }) {
   const fromRef = db.doc(`washers/${fromId}`);
   const from = await fromRef.get();
   if (from.exists) {
-    const claimRef = db.doc(`washerPhones/${from.data().phone}`);
-    const claim = await claimRef.get();
-    if (claim.exists && String(claim.data().washerId || '') === fromId) {
+    const fromPhone = safePhone(from.data().phone);
+    const claimRef = fromPhone ? db.doc(`washerPhones/${fromPhone}`) : null;
+    const claim = claimRef ? await claimRef.get() : null;
+    if (claim?.exists && String(claim.data().washerId || '') === fromId) {
       batch.update(claimRef, { washerId: intoId, firebaseUid: intoUid, ownerId: intoUid, updatedAt: stamp() });
     }
     batch.delete(fromRef);

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   ACTIVE_BOOKING_CONDITION,
   VEHICLE_BOOKING_CONFLICT_MESSAGE,
@@ -124,7 +125,10 @@ test('legacy plate spacing and case cannot bypass a booking conflict', async () 
   const connection = fakeConnection([{ plate: 'ka03mn4521', start: '2026-11-27T17:00:00Z', end: '2026-11-27T17:30:00Z' }]);
   await assert.rejects(assertVehicleSlotAvailable(connection, booking), { status: 409 });
   const query = connection.calls.find(call => call.sql.includes('b.starts_at < ?'));
-  assert.match(query.sql, /UPPER\(REPLACE\(REPLACE\(b\.registration_plate/);
+  // plate_compact is a generated column (database/011_indexes.sql): UPPER(plate) without spaces or hyphens.
+  assert.match(query.sql, /b\.plate_compact=\?/);
+  const migration = readFileSync(new URL('../database/011_indexes.sql', import.meta.url), 'utf8');
+  assert.match(migration, /plate_compact VARCHAR\(32\) GENERATED ALWAYS AS \(UPPER\(REPLACE\(REPLACE\(registration_plate, '' '', ''''\), ''-'', ''''\)\)\)/);
   assert.equal(query.params[0], 'KA03MN4521');
 });
 

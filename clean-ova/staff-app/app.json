@@ -1,1 +1,31 @@
-{"expo":{"name":"Clean Ova Partner","slug":"clean-ova-staff","version":"1.0.0","orientation":"portrait","android":{"package":"com.clean.ova.staff","versionCode":1},"ios":{"bundleIdentifier":"com.clean.ova.staff"}}}
+{
+  "expo": {
+    "name": "Clean Ova Partner",
+    "slug": "clean-ova-staff",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "com.clean.ova.staff",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0e7a8c"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.clean.ova.staff"
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#0e7a8c"
+        }
+      ]
+    ]
+  }
+}

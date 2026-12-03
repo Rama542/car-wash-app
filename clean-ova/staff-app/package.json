@@ -10,17 +10,22 @@
     "ios": "expo start --ios"
   },
   "dependencies": {
-    "@react-native-async-storage/async-storage": "1.23.1",
+    "@react-native-async-storage/async-storage": "2.2.0",
     "axios": "^1.7.9",
-    "expo": "^51.0.39",
-    "expo-build-properties": "~0.12.5",
-    "expo-image-picker": "~15.1.0",
-    "expo-location": "~17.0.1",
-    "expo-status-bar": "~1.12.1",
-    "firebase": "^10.14.1",
-    "react": "18.2.0",
-    "react-native": "0.74.5",
-    "react-native-maps": "1.14.0",
-    "react-native-webview": "13.8.6"
+    "expo": "^57.0.0",
+    "expo-build-properties": "~57.0.24",
+    "expo-dev-client": "~57.0.22",
+    "expo-image-manipulator": "~57.0.23",
+    "expo-image-picker": "~57.0.22",
+    "expo-location": "~57.0.24",
+    "expo-secure-store": "~57.0.4",
+    "expo-splash-screen": "~57.0.12",
+    "expo-status-bar": "~57.0.1",
+    "firebase": "^13.4.0",
+    "react": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-maps": "1.27.2",
+    "react-native-safe-area-context": "~5.7.0",
+    "react-native-webview": "13.16.1"
   }
 }

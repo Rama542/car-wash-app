@@ -8,3 +8,7 @@ functions/.env
 *.log
 .firebase/
 public/firebase-config.local.js
+uploads/
+*.keystore
+*.jks
+serviceAccount*.json
