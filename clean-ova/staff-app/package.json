@@ -7,10 +7,12 @@
     "export:android": "expo export --platform android",
     "build:android": "eas build --platform android --profile production",
     "android": "expo start --android",
-    "ios": "expo start --ios"
+    "ios": "expo start --ios",
+    "test": "node --test --test-force-exit src/store/store.test.mjs"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@reduxjs/toolkit": "^2.16.0",
     "axios": "^1.7.9",
     "expo": "^57.0.0",
     "expo-build-properties": "~57.0.24",
@@ -26,6 +28,7 @@
     "react-native": "0.86.3",
     "react-native-maps": "1.27.2",
     "react-native-safe-area-context": "~5.7.0",
-    "react-native-webview": "13.16.1"
+    "react-native-webview": "13.16.1",
+    "react-redux": "^9.3.1"
   }
 }

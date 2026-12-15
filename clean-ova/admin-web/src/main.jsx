@@ -1,35 +1,23 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import axios from 'axios';
+import { Provider, useDispatch, useSelector } from 'react-redux';
 import { CalendarCheck, CreditCard, IndianRupee, LogOut, Ticket, Users } from 'lucide-react';
-import { signIn, signOutFirebase, describeAuthError } from './firebase';
+import { signIn, describeAuthError } from './firebase';
+import { api, errorText } from './api';
+import { dialogClosed, dialogOpened, invalidOnlyChanged, logIn, signOut, store, tokenExpiry, viewChanged } from './store';
+import {
+  adminApi,
+  useAssignStaffMutation, useBulkCreateCouponsMutation, useCreateCouponMutation, useDeleteCouponMutation, useExpireCouponMutation, useFirebaseLoginMutation,
+  useGenerateCouponCodeMutation, useGetBookingsQuery, useGetCouponRedemptionsQuery, useGetCouponsQuery, useGetDuplicatesQuery, useGetHealthQuery,
+  useGetPaymentsQuery, useGetPaymentSummaryQuery, useGetPricingQuery, useGetStaffQuery, useMergeStaffMutation, useRefundPaymentMutation,
+  useReservePhonesMutation, useRunReconciliationMutation, useSetCouponActiveMutation, useSetStaffStatusMutation, useUpdateCouponMutation, useUpdatePriceMutation
+} from './store/adminApi';
 import './styles.css';
 
 const BRAND = 'Clean Ova';
-// The admin JWT lives in sessionStorage (cleared when the tab closes) rather than localStorage.
-const TOKEN_KEY = 'clean-ova-admin-token';
-const LEGACY_TOKEN_KEY = 'clean-ova-token';
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-const HEALTH_URL = API_URL.replace(/\/api\/?$/, '') + '/health';
-const api = axios.create({ baseURL: API_URL, timeout: 30000 });
 const money = paise => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format((Number(paise) || 0) / 100);
 const moneyRupees = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value) || 0);
-const errorText = error => error?.response?.data?.error || error?.message || 'Something went wrong';
 const when = value => (value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
-
-localStorage.removeItem(LEGACY_TOKEN_KEY); // drop tokens stored by older builds
-
-function tokenExpiry(token) {
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    return Number(payload.exp) * 1000 || 0;
-  } catch { return 0; }
-}
-const storedToken = () => {
-  const token = sessionStorage.getItem(TOKEN_KEY) || '';
-  if (token && tokenExpiry(token) <= Date.now()) { sessionStorage.removeItem(TOKEN_KEY); return ''; }
-  return token;
-};
 
 // Spreadsheet-safe CSV cell: neutralise formula prefixes, then quote.
 function csvCell(value) {
@@ -56,13 +44,16 @@ function useBusy() {
   return [busy, run];
 }
 
-function Login({ onLogin }) {
+function Login() {
+  const dispatch = useDispatch();
+  const [firebaseLogin] = useFirebaseLoginMutation();
   const [busy, run] = useBusy();
   const go = () => run(async () => {
     try {
       const id = await signIn();
-      const { data } = await api.post('/auth/firebase', { firebase_id_token: id, app_role: 'admin' });
-      onLogin(data.token);
+      const data = await firebaseLogin(id).unwrap();
+      if (!data?.token) throw new Error('Sign-in did not complete. Please try again.');
+      dispatch(logIn(data.token));
     } catch (error) {
       alert(describeAuthError(error) || errorText(error));
     }
@@ -120,12 +111,13 @@ function Bookings({ rows, invalidOnly, setInvalidOnly, onAssign }) {
 function AssignDialog({ booking, staff, onClose, onDone }) {
   const eligible = staff.filter(item => item.status === 'active' && (item.approval_status || 'approved') === 'approved');
   const [staffId, setStaffId] = useState(String(booking.staff_id || eligible[0]?.id || ''));
+  const [assignStaff] = useAssignStaffMutation();
   const [busy, run] = useBusy();
   const submit = event => {
     event.preventDefault();
     if (!staffId) return;
     run(async () => {
-      try { await api.post('/admin/assign-staff', { booking_id: booking.id, staff_id: Number(staffId) }); onDone(); }
+      try { await assignStaff({ booking_id: booking.id, staff_id: Number(staffId) }).unwrap(); onDone(); }
       catch (error) { alert(errorText(error)); }
     });
   };
@@ -156,6 +148,7 @@ function Payments({ rows, onRefund, onExport, onRefresh }) {
 function RefundDialog({ payment, onClose, onDone }) {
   const [reason, setReason] = useState('');
   const [amount, setAmount] = useState((Number(payment.amountInPaise) / 100).toFixed(2));
+  const [refundPayment] = useRefundPaymentMutation();
   const [busy, run] = useBusy();
   const amountPaise = Math.round(Number(amount) * 100);
   const valid = reason.trim().length >= 5 && /^\d+(\.\d{1,2})?$/.test(amount.trim()) && amountPaise >= 1 && amountPaise <= Number(payment.amountInPaise);
@@ -165,7 +158,7 @@ function RefundDialog({ payment, onClose, onDone }) {
     if (!confirm(`Refund ${money(amountPaise)} for ${payment.paymentReference}? This cannot be undone.`)) return;
     run(async () => {
       try {
-        await api.post(`/admin/payments/${encodeURIComponent(payment.id)}/refund`, { amount_in_paise: amountPaise, reason: reason.trim() });
+        await refundPayment({ paymentId: payment.id, amount_in_paise: amountPaise, reason: reason.trim() }).unwrap();
         alert('Refund request was recorded. It remains pending until the provider completes it.');
         onDone();
       } catch (error) { alert(errorText(error)); }
@@ -296,12 +289,15 @@ function CouponDialog({ coupon, onClose, onSaved }) {
   const [error, setError] = useState('');
   const [busy, run] = useBusy();
   const [prefix, setPrefix] = useState('CLEAN');
+  const [generateCode] = useGenerateCouponCodeMutation();
+  const [createCoupon] = useCreateCouponMutation();
+  const [updateCoupon] = useUpdateCouponMutation();
   const set = (key, value) => setForm(current => ({ ...current, [key]: value }));
   const used = Number(coupon?.redemptions || 0) > 0;
 
   const generate = () => run(async () => {
     try {
-      const { data } = await api.post('/admin/coupons/generate-code', { prefix: prefix.trim().toUpperCase() || undefined });
+      const data = await generateCode(prefix.trim().toUpperCase() || undefined).unwrap();
       set('code', data.code); setError('');
     } catch (err) { setError(errorText(err)); }
   });
@@ -315,8 +311,8 @@ function CouponDialog({ coupon, onClose, onSaved }) {
     setError('');
     return run(async () => {
       try {
-        if (coupon) await api.patch(`/admin/coupons/${coupon.id}`, { ...body, code });
-        else await api.post('/admin/coupons', { ...body, code });
+        if (coupon) await updateCoupon({ couponId: coupon.id, ...body, code }).unwrap();
+        else await createCoupon({ ...body, code }).unwrap();
         onSaved();
       } catch (err) { setError(errorText(err)); }
     });
@@ -337,13 +333,14 @@ function CouponDialog({ coupon, onClose, onSaved }) {
   </Modal>;
 }
 
-function BulkDialog({ onClose, onCreated }) {
+function BulkDialog({ onClose }) {
   const [form, setForm] = useState(() => ({ ...couponToForm(null), usage_limit: '1', per_user_limit: '1' }));
   const [count, setCount] = useState('50');
   const [prefix, setPrefix] = useState('CLEAN');
   const [length, setLength] = useState('8');
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
+  const [bulkCreate] = useBulkCreateCouponsMutation();
   const [busy, run] = useBusy();
   const set = (key, value) => setForm(current => ({ ...current, [key]: value }));
 
@@ -366,8 +363,7 @@ function BulkDialog({ onClose, onCreated }) {
     setError('');
     return run(async () => {
       try {
-        const { data } = await api.post('/admin/coupons/bulk', { ...body, count: total, prefix: prefix || undefined, length: Number(length) });
-        setResult(data); onCreated();
+        setResult(await bulkCreate({ ...body, count: total, prefix: prefix || undefined, length: Number(length) }).unwrap());
       } catch (err) { setError(errorText(err)); }
     });
   };
@@ -394,15 +390,9 @@ function BulkDialog({ onClose, onCreated }) {
 }
 
 function RedemptionsDialog({ coupon, onClose }) {
-  const [state, setState] = useState({ items: [], total: 0, offset: 0, loading: true, error: '' });
-  const load = useCallback(async offset => {
-    setState(current => ({ ...current, loading: true }));
-    try {
-      const { data } = await api.get(`/admin/coupons/${coupon.id}/redemptions`, { params: { limit: 50, offset } });
-      setState({ items: data.items, total: data.total, offset, loading: false, error: '' });
-    } catch (error) { setState(current => ({ ...current, loading: false, error: errorText(error) })); }
-  }, [coupon.id]);
-  useEffect(() => { load(0); }, [load]);
+  const [offset, setOffset] = useState(0);
+  const { data, isFetching, error } = useGetCouponRedemptionsQuery({ couponId: coupon.id, offset });
+  const state = { items: data?.items || [], total: data?.total || 0, offset, loading: isFetching, error: error ? errorText(error) : '' };
   return <Modal title={`Usage of ${coupon.code}`} onClose={onClose} wide>
     <section className="stats compact">
       <Stat icon={<Ticket />} title="Redemptions" value={coupon.redemptions} />
@@ -414,7 +404,7 @@ function RedemptionsDialog({ coupon, onClose }) {
       {state.items.map(row => <tr key={row.id}><td>{when(row.redeemed_at)}</td><td>{row.customer_phone || '—'}</td><td>{row.booking_code || '—'}</td><td>{row.payment_reference}</td><td>{money(row.amount_in_paise)}</td><td>{money(row.discount_paise)}</td></tr>)}
     </tbody></table>
     {!state.loading && !state.items.length && <p className="empty">Not redeemed yet.</p>}
-    <Pager total={state.total} offset={state.offset} limit={50} onPage={load} />
+    <Pager total={state.total} offset={state.offset} limit={50} onPage={setOffset} />
   </Modal>;
 }
 
@@ -436,29 +426,22 @@ function Coupons() {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [offset, setOffset] = useState(0);
-  const [data, setData] = useState({ items: [], total: 0 });
-  const [loading, setLoading] = useState(false);
   const [dialog, setDialog] = useState(null);
   const [busy, run] = useBusy();
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const { data: result } = await api.get('/admin/coupons', { params: { envelope: 1, status: filter, q: query || undefined, limit: PAGE_SIZE, offset } });
-      setData(result);
-    } catch (error) { if (error.response?.status !== 401) alert(errorText(error)); }
-    finally { setLoading(false); }
-  }, [filter, query, offset]);
-  useEffect(() => { load(); }, [load]);
+  const { data = { items: [], total: 0 }, isFetching: loading, error: loadError } = useGetCouponsQuery({ status: filter, q: query, offset, limit: PAGE_SIZE });
+  const [setCouponActive] = useSetCouponActiveMutation();
+  const [expireCoupon] = useExpireCouponMutation();
+  const [deleteCoupon] = useDeleteCouponMutation();
   useEffect(() => { const timer = setTimeout(() => { setQuery(search.trim()); setOffset(0); }, 300); return () => clearTimeout(timer); }, [search]);
 
+  // Each action refreshes the coupon list by itself (RTK Query tag 'Coupons').
   const act = (fn, confirmText) => run(async () => {
     if (confirmText && !confirm(confirmText)) return;
-    try { await fn(); await load(); } catch (error) { alert(errorText(error)); }
+    try { await fn().unwrap(); } catch (error) { alert(errorText(error)); }
   });
-  const toggle = row => act(() => api.post(`/admin/coupons/${row.id}/status`, { is_active: !row.is_active }), row.is_active ? `Disable ${row.code}? Customers will not be able to use it.` : null);
-  const expire = row => act(() => api.post(`/admin/coupons/${row.id}/expire`, {}), `Expire ${row.code} now? This sets its end date to now.`);
-  const remove = row => act(() => api.delete(`/admin/coupons/${row.id}`), `Delete ${row.code} permanently? It has never been used.`);
+  const toggle = row => act(() => setCouponActive({ couponId: row.id, active: !row.is_active }), row.is_active ? `Disable ${row.code}? Customers will not be able to use it.` : null);
+  const expire = row => act(() => expireCoupon(row.id), `Expire ${row.code} now? This sets its end date to now.`);
+  const remove = row => act(() => deleteCoupon(row.id), `Delete ${row.code} permanently? It has never been used.`);
   const exportCsv = () => run(async () => {
     try {
       const response = await api.get('/admin/coupons/export', { params: { status: filter }, responseType: 'blob' });
@@ -466,7 +449,6 @@ function Coupons() {
     } catch (error) { alert(errorText(error)); }
   });
   const closeDialog = () => setDialog(null);
-  const saved = () => { setDialog(null); load(); };
 
   return <section className="panel">
     <div className="panel-head">
@@ -500,10 +482,11 @@ function Coupons() {
         </td>
       </tr>)}
     </tbody></table>
-    {!loading && !data.items.length && <p className="empty">{filter === 'all' && !query ? 'Create a coupon to offer a server-verified discount.' : 'No coupons match this filter.'}</p>}
+    {loadError && loadError.response?.status !== 401 && <p className="form-error" role="alert">Coupons could not be loaded: {errorText(loadError)}</p>}
+    {!loading && !loadError && !data.items.length && <p className="empty">{filter === 'all' && !query ? 'Create a coupon to offer a server-verified discount.' : 'No coupons match this filter.'}</p>}
     <Pager total={data.total} offset={offset} limit={PAGE_SIZE} onPage={setOffset} />
-    {dialog?.type === 'edit' && <CouponDialog coupon={dialog.coupon} onClose={closeDialog} onSaved={saved} />}
-    {dialog?.type === 'bulk' && <BulkDialog onClose={closeDialog} onCreated={load} />}
+    {dialog?.type === 'edit' && <CouponDialog coupon={dialog.coupon} onClose={closeDialog} onSaved={closeDialog} />}
+    {dialog?.type === 'bulk' && <BulkDialog onClose={closeDialog} />}
     {dialog?.type === 'usage' && <RedemptionsDialog coupon={dialog.coupon} onClose={closeDialog} />}
   </section>;
 }
@@ -541,13 +524,14 @@ function MergeDialog({ group, onClose, onDone }) {
   const [keeper, setKeeper] = useState(String(group.members[0]?.id || ''));
   const [duplicate, setDuplicate] = useState(String(group.members[1]?.id || ''));
   const [note, setNote] = useState('');
+  const [mergeStaff] = useMergeStaffMutation();
   const [busy, run] = useBusy();
   const submit = event => {
     event.preventDefault();
     if (!keeper || !duplicate || keeper === duplicate) return alert('Choose two different accounts.');
     return run(async () => {
       try {
-        const { data } = await api.post('/admin/staff/merge', { source_id: Number(duplicate), target_id: Number(keeper), note: note.trim() || undefined });
+        const data = await mergeStaff({ source_id: Number(duplicate), target_id: Number(keeper), note: note.trim() || undefined }).unwrap();
         alert(`Merged #${duplicate} into #${keeper}. ${data.bookingsMoved} booking(s) moved.`);
         onDone();
       } catch (error) { alert(errorText(error)); }
@@ -573,77 +557,59 @@ function Pricing({ rows, onEdit }) {
 /* ------------------------------ app ------------------------------ */
 
 function App() {
-  const [token, setToken] = useState(storedToken);
-  const [bookings, setBookings] = useState([]);
-  const [invalidBookings, setInvalidBookings] = useState([]);
-  const [staff, setStaff] = useState([]);
-  const [duplicates, setDuplicates] = useState([]);
-  const [pricing, setPricing] = useState([]);
-  const [payments, setPayments] = useState([]);
-  const [summary, setSummary] = useState({});
-  const [health, setHealth] = useState(null);
-  const [view, setView] = useState('dashboard');
-  const [invalidOnly, setInvalidOnly] = useState(false);
-  const [dialog, setDialog] = useState(null);
-  const [busy, run] = useBusy();
-
-  const signOut = useCallback(() => {
-    sessionStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(LEGACY_TOKEN_KEY);
-    delete api.defaults.headers.common.Authorization;
-    setToken('');
-    setDialog(null);
-    signOutFirebase().catch(() => {});
-  }, []);
-
-  // Any 401 from the API (expired token, admin removed from ADMIN_EMAILS) returns to the login screen.
-  useEffect(() => {
-    const id = api.interceptors.response.use(undefined, error => {
-      if (error.response?.status === 401 && error.config?.url !== '/auth/firebase') signOut();
-      return Promise.reject(error);
-    });
-    return () => api.interceptors.response.eject(id);
-  }, [signOut]);
+  const dispatch = useDispatch();
+  const token = useSelector(state => state.auth.token);
 
   // Sign out when the token expires even if the tab is idle.
   useEffect(() => {
     if (!token) return undefined;
     const ms = tokenExpiry(token) - Date.now();
-    if (ms <= 0) { signOut(); return undefined; }
-    const timer = setTimeout(signOut, Math.min(ms, 2 ** 31 - 1));
+    if (ms <= 0) { dispatch(signOut()); return undefined; }
+    const timer = setTimeout(() => dispatch(signOut()), Math.min(ms, 2 ** 31 - 1));
     return () => clearTimeout(timer);
-  }, [token, signOut]);
+  }, [token, dispatch]);
 
-  const load = useCallback(async () => {
-    const [bookingResult, invalidResult, staffResult, duplicateResult, pricingResult, paymentResult, summaryResult, healthResult] = await Promise.all([
-      api.get('/admin/bookings?limit=500'), api.get('/admin/bookings?car_details=invalid&limit=500'), api.get('/admin/staff'),
-      api.get('/admin/staff/duplicates'), api.get('/get-pricing'), api.get('/admin/payments'),
-      api.get('/admin/payments/summary'), axios.get(HEALTH_URL).catch(() => ({ data: null }))
-    ]);
-    setBookings(bookingResult.data); setInvalidBookings(invalidResult.data); setStaff(staffResult.data);
-    setDuplicates(duplicateResult.data); setPricing(pricingResult.data); setPayments(paymentResult.data);
-    setSummary(summaryResult.data); setHealth(healthResult.data);
-  }, []);
-  const reload = useCallback(() => load().catch(error => { if (error.response?.status !== 401) alert(errorText(error)); }), [load]);
+  return token ? <Dashboard /> : <Login />;
+}
 
-  useEffect(() => {
-    if (!token) return;
-    api.defaults.headers.common.Authorization = `Bearer ${token}`;
-    reload();
-  }, [token, reload]);
+/** Shows the first load error, except a 401 (that already signed the owner out). */
+const firstError = results => results.map(result => result.error).find(error => error && error.response?.status !== 401);
 
-  const login = newToken => { sessionStorage.setItem(TOKEN_KEY, newToken); setToken(newToken); };
+function Dashboard() {
+  const dispatch = useDispatch();
+  const { view, invalidOnly, dialog } = useSelector(state => state.ui);
+  const bookingsResult = useGetBookingsQuery({});
+  const invalidResult = useGetBookingsQuery({ invalidOnly: true });
+  const staffResult = useGetStaffQuery();
+  const duplicatesResult = useGetDuplicatesQuery();
+  const pricingResult = useGetPricingQuery();
+  const paymentsResult = useGetPaymentsQuery();
+  const summaryResult = useGetPaymentSummaryQuery();
+  const { data: health = null } = useGetHealthQuery();
+  const bookings = bookingsResult.data || [];
+  const invalidBookings = invalidResult.data || [];
+  const staff = staffResult.data || [];
+  const duplicates = duplicatesResult.data || [];
+  const pricing = pricingResult.data || [];
+  const payments = paymentsResult.data || [];
+  const summary = summaryResult.data || {};
+  const loadError = firstError([bookingsResult, invalidResult, staffResult, duplicatesResult, pricingResult, paymentsResult, summaryResult]);
+  const [setStatus] = useSetStaffStatusMutation();
+  const [reservePhones] = useReservePhonesMutation();
+  const [updatePrice] = useUpdatePriceMutation();
+  const [reconcile] = useRunReconciliationMutation();
+  const [busy, run] = useBusy();
 
+  // Each action refreshes only the lists it changed (RTK Query tags in store/adminApi.js).
   const setStaffStatus = (row, status) => run(async () => {
-    try { await api.post('/admin/staff/status', { staff_id: row.id, status }); await load(); }
+    try { await setStatus({ staff_id: row.id, status }).unwrap(); }
     catch (error) { alert(errorText(error)); }
   });
 
   const reserve = () => run(async () => {
     try {
-      const { data } = await api.post('/admin/staff/reserve-phones', {});
+      const data = await reservePhones().unwrap();
       alert(`${data.reserved} existing numbers reserved across ${data.groups} groups.${data.conflicts?.length ? ` Conflicts: ${data.conflicts.map(item => item.phone).join(', ')}` : ''}`);
-      await load();
     } catch (error) { alert(errorText(error)); }
   });
 
@@ -651,10 +617,11 @@ function App() {
     const value = prompt(`New price in rupees for ${price.car_type} ${price.service_type}`, price.price);
     if (value === null || value.trim() === '') return;
     if (!/^\d+(\.\d{1,2})?$/.test(value.trim()) || Number(value) < 1) { alert('Enter a price in rupees, e.g. 499 or 499.50.'); return; }
-    try { await api.post('/admin/pricing', { car_type: price.car_type, service_type: price.service_type, price: Number(value) }); await load(); }
+    try { await updatePrice({ car_type: price.car_type, service_type: price.service_type, price: Number(value) }).unwrap(); }
     catch (error) { alert(errorText(error)); }
   });
 
+  // CSV files are binary downloads, so they are fetched directly rather than kept in the store.
   const exportPayments = () => run(async () => {
     try {
       const response = await api.get('/admin/payments/export', { responseType: 'blob' });
@@ -663,20 +630,20 @@ function App() {
   });
 
   const runReconciliation = () => run(async () => {
-    try { await api.get('/admin/payments/reconciliation?run=true'); alert('Reconciliation completed for the current safe batch.'); await load(); }
+    try { await reconcile().unwrap(); alert('Reconciliation completed for the current safe batch.'); }
     catch (error) { alert(errorText(error)); }
   });
 
-  if (!token) return <Login onLogin={login} />;
-
+  const refreshPayments = () => dispatch(adminApi.util.invalidateTags(['Payments']));
   const nav = ['dashboard', 'bookings', 'payments', 'coupons', 'staff', 'pricing'];
   const rows = invalidOnly ? invalidBookings : bookings;
-  const closeDialog = () => setDialog(null);
-  const dialogDone = () => { setDialog(null); reload(); };
-  const assign = booking => setDialog({ type: 'assign', booking });
+  const closeDialog = () => dispatch(dialogClosed());
+  const setView = value => dispatch(viewChanged(value));
+  const setInvalidOnly = value => dispatch(invalidOnlyChanged(value));
+  const assign = booking => dispatch(dialogOpened({ type: 'assign', booking }));
   return <div className="shell">
     <aside><span className="brand">{BRAND}</span>{nav.map(item => <button className={view === item ? 'active' : ''} onClick={() => setView(item)} key={item}>{item}</button>)}
-      <button className="logout" onClick={signOut}><LogOut size={16} /> Sign out</button>
+      <button className="logout" onClick={() => dispatch(signOut())}><LogOut size={16} /> Sign out</button>
     </aside>
     <main>
       <header><div><h1>{view[0].toUpperCase() + view.slice(1)}</h1><p>Manage dispatch, car details, washer accounts and verified UPI records.</p></div>
@@ -686,20 +653,21 @@ function App() {
         </div>
       </header>
       {health?.sampleDataEnabled && <p className="danger">Live mode is off. Enable LIVE_MODE on the API to prevent sample data from loading.</p>}
+      {loadError && <p className="danger" role="alert">Some data could not be loaded: {errorText(loadError)}</p>}
       {view === 'dashboard' && <>
         <section className="stats"><Stat icon={<CalendarCheck />} title="Bookings" value={bookings.length} /><Stat icon={<Users />} title="Active staff" value={staff.filter(item => item.status === 'active').length} /><Stat icon={<IndianRupee />} title="Verified collections" value={money(summary.collected_paise)} /><Stat icon={<CreditCard />} title="Successful payments" value={summary.successful_transactions || 0} /><Stat icon={<Ticket />} title="Today" value={money(summary.daily_collected_paise)} /><Stat icon={<IndianRupee />} title="Net revenue" value={money(summary.net_revenue_paise)} /></section>
         <Bookings rows={bookings.slice(0, 8)} invalidOnly={false} setInvalidOnly={value => { setInvalidOnly(value); setView('bookings'); }} onAssign={assign} />
       </>}
       {view === 'bookings' && <Bookings rows={rows} invalidOnly={invalidOnly} setInvalidOnly={setInvalidOnly} onAssign={assign} />}
-      {view === 'payments' && <><section className="stats"><Stat icon={<IndianRupee />} title="Monthly collections" value={money(summary.monthly_collected_paise)} /><Stat icon={<CreditCard />} title="Pending verification" value={summary.pending_transactions || 0} /><Stat icon={<IndianRupee />} title="Refunds" value={money(summary.refunds_paise)} /></section><Payments rows={payments} onRefund={payment => setDialog({ type: 'refund', payment })} onExport={exportPayments} onRefresh={reload} /></>}
+      {view === 'payments' && <><section className="stats"><Stat icon={<IndianRupee />} title="Monthly collections" value={money(summary.monthly_collected_paise)} /><Stat icon={<CreditCard />} title="Pending verification" value={summary.pending_transactions || 0} /><Stat icon={<IndianRupee />} title="Refunds" value={money(summary.refunds_paise)} /></section><Payments rows={payments} onRefund={payment => dispatch(dialogOpened({ type: 'refund', payment }))} onExport={exportPayments} onRefresh={refreshPayments} /></>}
       {view === 'coupons' && <Coupons />}
-      {view === 'staff' && <Staff rows={staff} duplicates={duplicates} busy={busy} onApprove={row => setStaffStatus(row, 'active')} onPause={row => setStaffStatus(row, 'inactive')} onReserve={reserve} onMerge={group => setDialog({ type: 'merge', group })} />}
+      {view === 'staff' && <Staff rows={staff} duplicates={duplicates} busy={busy} onApprove={row => setStaffStatus(row, 'active')} onPause={row => setStaffStatus(row, 'inactive')} onReserve={reserve} onMerge={group => dispatch(dialogOpened({ type: 'merge', group }))} />}
       {view === 'pricing' && <Pricing rows={pricing} onEdit={rate} />}
     </main>
-    {dialog?.type === 'assign' && <AssignDialog booking={dialog.booking} staff={staff} onClose={closeDialog} onDone={dialogDone} />}
-    {dialog?.type === 'refund' && <RefundDialog payment={dialog.payment} onClose={closeDialog} onDone={dialogDone} />}
-    {dialog?.type === 'merge' && <MergeDialog group={dialog.group} onClose={closeDialog} onDone={dialogDone} />}
+    {dialog?.type === 'assign' && <AssignDialog booking={dialog.booking} staff={staff} onClose={closeDialog} onDone={closeDialog} />}
+    {dialog?.type === 'refund' && <RefundDialog payment={dialog.payment} onClose={closeDialog} onDone={closeDialog} />}
+    {dialog?.type === 'merge' && <MergeDialog group={dialog.group} onClose={closeDialog} onDone={closeDialog} />}
   </div>;
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(<Provider store={store}><App /></Provider>);

@@ -125,7 +125,7 @@ test('an admin removed from ADMIN_EMAILS loses access; a database outage is 503 
   process.env.ADMIN_EMAILS = 'owner@example.com';
 
   auth.clearAuthCache();
-  mockDb(() => { throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }); });
+  mockDb(() => { throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED', fatal: true }); });
   const down = await run(auth.requireAuth('customer'), bearer(auth.tokenFor({ role: 'customer', id: 9 }, '1h')));
   assert.equal(down.status, 503);
   assert.doesNotMatch(down.body.error, /ECONNREFUSED/);

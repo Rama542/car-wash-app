@@ -29,6 +29,26 @@ export const db = mysql.createPool({
   ...(process.env.DB_SSL === 'true' ? { ssl: { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' } } : {})
 });
 
+// mysql2 lets getConnection() wait forever for a free connection. If code ever holds one
+// connection while asking for another, a busy pool then freezes every request. Bound the wait:
+// after DB_ACQUIRE_TIMEOUT_MS the request fails with 503 and the pool keeps serving others.
+const acquireTimeoutMs = Math.max(num(process.env.DB_ACQUIRE_TIMEOUT_MS, 10000), 1000);
+const rawGetConnection = db.getConnection.bind(db);
+db.getConnection = () => new Promise((resolve, reject) => {
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    reject(Object.assign(new Error('The server is busy. Please try again in a moment.'), { status: 503, code: 'DB_ACQUIRE_TIMEOUT' }));
+  }, acquireTimeoutMs);
+  rawGetConnection().then(connection => {
+    clearTimeout(timer);
+    if (timedOut) connection.release(); else resolve(connection);
+  }, error => {
+    clearTimeout(timer);
+    if (!timedOut) reject(error);
+  });
+});
+
 // mysql2 re-arms a timer for idle-connection cleanup forever. Unref it so the
 // cleanup still runs in the server but never keeps a script or test process alive.
 const corePool = db.pool;
@@ -66,4 +86,20 @@ export async function pingDb(timeoutMs = 2000) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Starts a booking/payment transaction at READ COMMITTED.
+ *
+ * These transactions are already serialized by explicit lock rows (vehicle,
+ * slot and coupon rows in vehicle_slot_locks, locked FOR UPDATE) and by unique
+ * indexes (one payment per idempotency key). Under MySQL's default REPEATABLE
+ * READ, their locking reads of rows that do not exist yet also take gap locks,
+ * so customers booking unrelated slots blocked each other: in a 100-customer
+ * load test 90 of 100 payments failed with deadlocks. READ COMMITTED keeps the
+ * row locks and unique checks and drops only those gap locks.
+ */
+export async function beginReadCommitted(connection) {
+  await connection.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+  await connection.beginTransaction();
 }

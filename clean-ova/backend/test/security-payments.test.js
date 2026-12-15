@@ -27,6 +27,8 @@ function fakeConnection(handler) {
       const answer = await handler(sql, params);
       return answer === undefined ? [{ affectedRows: 1 }] : answer;
     },
+    // Session settings such as the transaction isolation level; not recorded.
+    async query() { return [{ affectedRows: 0 }]; },
     async beginTransaction() {},
     async commit() { calls.push({ sql: 'COMMIT' }); },
     async rollback() { calls.push({ sql: 'ROLLBACK' }); },

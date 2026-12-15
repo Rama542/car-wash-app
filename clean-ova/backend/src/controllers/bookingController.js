@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { db } from '../config/db.js';
+import { beginReadCommitted, db } from '../config/db.js';
 import { razorpay } from '../config/razorpay.js';
 import { code, otp, paymentSignature } from '../utils/booking.js';
 import { CAR_MODELS, OTHER_MODEL } from '../utils/carDetails.js';
@@ -55,7 +55,7 @@ export async function createOrder(req, res, next) {
     const timingError = slotTimingError(input);
     if (timingError) return res.status(422).json({ error: timingError });
     connection = await db.getConnection();
-    await connection.beginTransaction();
+    await beginReadCommitted(connection);
     const [[area]] = await connection.execute('SELECT id FROM service_areas WHERE pincode=? AND is_active=1', [input.pincode]);
     if (!area) {
       await connection.rollback();
@@ -94,7 +94,7 @@ export async function verifyPayment(req, res, next) {
     const actual = Buffer.from(razorpay_signature || '');
     if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) return res.status(400).json({ error: 'Payment signature invalid' });
     connection = await db.getConnection();
-    await connection.beginTransaction();
+    await beginReadCommitted(connection);
     const [[booking]] = await connection.execute('SELECT id,booking_code,start_otp,registration_plate,booking_date,time_slot FROM bookings WHERE razorpay_order_id=? AND user_id=? FOR UPDATE', [razorpay_order_id, req.user.id]);
     if (!booking) {
       await connection.rollback();

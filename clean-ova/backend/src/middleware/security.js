@@ -104,7 +104,15 @@ export function uploadsGuard(req, res, next) {
 }
 
 const DB_DOWN_CODES = new Set(['ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'EHOSTUNREACH', 'ECONNRESET', 'PROTOCOL_CONNECTION_LOST', 'ER_CON_COUNT_ERROR', 'POOL_CLOSED', 'PROTOCOL_SEQUENCE_TIMEOUT', 'ER_QUERY_TIMEOUT']);
-export const isDbUnavailableError = error => Boolean(error && (DB_DOWN_CODES.has(error.code) || /Queue limit reached|Pool is closed/i.test(error.message || '')));
+// A network code alone does not mean the database is down: Firebase, Firestore and Razorpay
+// calls fail with the same ETIMEDOUT / ECONNRESET codes, and treating those as a database outage
+// made the fast-fail gate refuse every request for a few seconds. mysql2 marks its connection
+// failures fatal; the codes below only ever come from mysql2 / MySQL.
+const MYSQL_ONLY_CODES = new Set(['ER_CON_COUNT_ERROR', 'POOL_CLOSED', 'PROTOCOL_CONNECTION_LOST', 'PROTOCOL_SEQUENCE_TIMEOUT', 'ER_QUERY_TIMEOUT']);
+export const isDbUnavailableError = error => Boolean(error && (
+  (DB_DOWN_CODES.has(error.code) && (error.fatal === true || MYSQL_ONLY_CODES.has(error.code))) ||
+  /Queue limit reached|Pool is closed/i.test(error.message || '')
+));
 // Only real connection failures trip the fast-fail gate; a full queue is overload, not an outage.
 const isDbConnectionError = error => Boolean(error && DB_DOWN_CODES.has(error.code) && error.code !== 'ER_QUERY_TIMEOUT');
 

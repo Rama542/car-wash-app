@@ -83,7 +83,7 @@ test('error handler hides 5xx details and stacks in live mode, maps DB outages t
   const app = express();
   app.get('/boom', () => { throw new Error('secret internals at /srv/app.js:12'); });
   app.get('/bad', () => { throw Object.assign(new Error('Bad input'), { status: 400 }); });
-  app.get('/db', () => { throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }); });
+  app.get('/db', () => { throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED', fatal: true }); });
   app.use(errorHandler({ liveMode: true, onDbError: () => { dbDown += 1; }, log: () => {} }));
   await serve(app, async base => {
     const boom = await fetch(`${base}/boom`);
@@ -114,6 +114,11 @@ test('DB gate fails fast during the cool-down window, then lets traffic through'
   assert.equal(run(), 200);
   assert.ok(isDbUnavailableError({ message: 'Queue limit reached.' }));
   assert.ok(!isDbUnavailableError({ code: 'ER_DUP_ENTRY' }));
+  // A slow Razorpay / Firebase call has the same network codes but is not a database outage.
+  assert.ok(!isDbUnavailableError({ code: 'ETIMEDOUT', message: 'Razorpay request timed out' }));
+  assert.ok(!isDbUnavailableError({ code: 'ECONNRESET' }));
+  assert.ok(isDbUnavailableError({ code: 'ETIMEDOUT', fatal: true }));
+  assert.ok(isDbUnavailableError({ code: 'ER_CON_COUNT_ERROR' }));
 });
 
 test('rate-limit keys: IPv6 collapsed to /64, verified JWT keyed by account, forged JWT falls back to IP', () => {

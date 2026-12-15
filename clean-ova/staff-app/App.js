@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { Provider, useDispatch, useSelector, useStore } from 'react-redux';
 import { Alert, FlatList, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import * as Location from 'expo-location';
@@ -6,17 +7,19 @@ import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PhoneAuthProvider, getIdToken, signInWithCredential } from 'firebase/auth';
-import { app, auth, describeFirebaseError } from './src/services/firebase';
+import { app, auth, describeFirebaseError, AUTH_EMULATOR, emulatorVerifier } from './src/services/firebase';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import FirebaseRecaptchaVerifierModal from './src/components/FirebaseRecaptchaVerifierModal';
 import { api, errorMessage, onUnauthorized } from './src/services/api';
 import { clearToken, loadToken, saveToken } from './src/services/session';
+import { store } from './src/store';
+import { authHeaders, staffApi, useGetJobsQuery } from './src/store/staffApi';
+import { authForm, MAX_PHOTOS, signedIn, signedOut, work } from './src/store/slices';
 
 const C = '#11a683';
 const DEFAULT_REGION = { latitude: 12.9716, longitude: 77.5946, latitudeDelta: 0.08, longitudeDelta: 0.08 };
 const TOKEN_KEY = 'clean-ova-staff-token';
 const PROFILE_KEY = 'clean-ova-staff-profile';
-const MAX_PHOTOS = 8; // the server accepts at most 8 photos (8 MB each) per upload
 const PHOTO_MAX_WIDTH = 1600;
 const UPLOAD_TIMEOUT_MS = 120000;
 const isNetworkFailure = error => !error?.response && error?.code !== 'ERR_BAD_RESPONSE';
@@ -48,29 +51,19 @@ function JobMap({ job, staffLocation }) {
 }
 
 function Main() {
+  const dispatch = useDispatch();
+  const store = useStore();
+  const fresh = () => store.getState();
   const recaptcha = useRef(null);
-  const [token, setToken] = useState('');
-  const [profile, setProfile] = useState(null);
-  const [jobs, setJobs] = useState([]);
-  const [tab, setTab] = useState('upcoming');
-  const [job, setJob] = useState();
-  const [otp, setOtp] = useState('');
-  const [otpError, setOtpError] = useState('');
-  const [otpBusy, setOtpBusy] = useState(false);
-  const [phase, setPhase] = useState();
-  const [photos, setPhotos] = useState([]);
-  const [staffLocation, setStaffLocation] = useState();
-  const [authMode, setAuthMode] = useState('signin');
-  const [authPhone, setAuthPhone] = useState('');
-  const [authCode, setAuthCode] = useState('');
-  const [verificationId, setVerificationId] = useState('');
-  const [regName, setRegName] = useState('');
-  const [regEmail, setRegEmail] = useState('');
-  const [regArea, setRegArea] = useState('');
-  const [regVehicle, setRegVehicle] = useState('bike');
-  const [authMessage, setAuthMessage] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const { token, profile } = useSelector(state => state.session);
+  const form = useSelector(state => state.authForm);
+  const { tab, job, phase, photos, otp, otpError, otpBusy, uploading, staffLocation } = useSelector(state => state.work);
+  const { data: jobs = [] } = useGetJobsQuery(tab, { skip: !token });
+  const { mode: authMode, phone: authPhone, code: authCode, verificationId, name: regName, email: regEmail, area: regArea, vehicle: regVehicle, message: authMessage, busy } = form;
+  const setBusy = value => dispatch(authForm.busyChanged(value));
+  const setField = field => value => dispatch(authForm.fieldChanged({ field, value }));
+  /** Runs one API call; its result is returned, not kept in the store. Errors are thrown. */
+  const call = (endpoint, arg) => dispatch(staffApi.endpoints[endpoint].initiate(arg, { track: false })).unwrap();
   // Blocks a second tap while a network action runs (state updates are too slow for fast double taps).
   const inFlight = useRef(false);
   const once = action => async (...args) => {
@@ -81,10 +74,8 @@ function Main() {
   // Set when the "after" photos are stored but completing the job failed, so a retry does not upload them twice.
   const afterUploadedFor = useRef(null);
 
-  const headers = (bearer = token) => ({ headers: { Authorization: `Bearer ${bearer}` } });
-
   const signOut = async () => {
-    setToken(''); setProfile(null); setJobs([]); setJob(); setPhase(); setPhotos([]);
+    dispatch(signedOut()); dispatch(staffApi.util.resetApiState());
     await Promise.allSettled([clearToken(TOKEN_KEY), AsyncStorage.removeItem(PROFILE_KEY), auth.signOut()]);
   };
   // Any 401 on an authenticated call means the session is gone: sign out once and say so.
@@ -99,11 +90,11 @@ function Main() {
     return () => onUnauthorized(null);
   }, []);
 
-  const load = async (nextTab = tab, bearer = token) => {
+  /** Shows a tab and fetches its jobs fresh. The list on screen reads the same cache. */
+  const load = async (nextTab = fresh().work.tab) => {
     try {
-      setTab(nextTab);
-      const { data } = await api.get(`/staff/jobs?status=${encodeURIComponent(nextTab)}`, headers(bearer));
-      setJobs(Array.isArray(data) ? data.filter(item => item?.id != null) : []);
+      dispatch(work.tabChanged(nextTab));
+      await dispatch(staffApi.endpoints.getJobs.initiate(nextTab, { subscribe: false, forceRefetch: true })).unwrap();
     } catch (error) {
       if (!error?.sessionExpired) Alert.alert('Could not load jobs', errorMessage(error));
     }
@@ -116,17 +107,16 @@ function Main() {
         if (!savedToken) return;
         let parsed = null;
         try { parsed = savedProfile ? JSON.parse(savedProfile) : null; } catch {}
-        setToken(savedToken);
-        setProfile(parsed);
-        await load('upcoming', savedToken);
+        dispatch(signedIn({ token: savedToken, profile: parsed }));
+        await load('upcoming');
       } catch { await Promise.allSettled([clearToken(TOKEN_KEY), AsyncStorage.removeItem(PROFILE_KEY)]); }
     })();
   }, []);
 
   const recordLocation = async location => {
     const point = { latitude: location.coords.latitude, longitude: location.coords.longitude };
-    setStaffLocation(point);
-    try { await api.post('/staff/location', point, headers()); } catch {}
+    dispatch(work.locationFound(point));
+    try { await call('postLocation', point); } catch {}
   };
 
   const requestLocation = async () => {
@@ -174,13 +164,12 @@ function Main() {
     if (!number) return Alert.alert('Invalid phone', 'Enter a 10-digit Indian mobile number or a full +91 number.');
     if (authMode === 'register' && (!regName.trim() || !regArea.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regEmail.trim()))) return Alert.alert('Missing details', 'Enter your full name, a valid email and your service area.');
     try {
-      setBusy(true); setAuthMessage('');
+      setBusy(true); dispatch(authForm.messageSet(''));
       const provider = new PhoneAuthProvider(auth);
-      const id = await provider.verifyPhoneNumber(number, recaptcha.current);
-      setVerificationId(id);
-      setAuthMessage(`OTP sent to ${number}. It may take a few seconds to arrive.`);
+      const id = await provider.verifyPhoneNumber(number, AUTH_EMULATOR ? emulatorVerifier : recaptcha.current);
+      dispatch(authForm.otpSent({ verificationId: id, message: `OTP sent to ${number}. It may take a few seconds to arrive.` }));
     } catch (error) {
-      setAuthMessage(describeFirebaseError(error));
+      dispatch(authForm.messageSet(describeFirebaseError(error)));
       if (!/cancel/i.test(String(error?.message))) Alert.alert('Could not send OTP', describeFirebaseError(error) || errorMessage(error));
     } finally { setBusy(false); }
   });
@@ -188,12 +177,12 @@ function Main() {
   const submitAuth = once(async () => {
     if (!verificationId || !/^\d{6}$/.test(authCode.trim())) return Alert.alert('Enter OTP', 'Enter the 6-digit OTP sent to your phone.');
     try {
-      setBusy(true); setAuthMessage('');
+      setBusy(true); dispatch(authForm.messageSet(''));
       const credential = PhoneAuthProvider.credential(verificationId, authCode.trim());
       const result = await signInWithCredential(auth, credential);
       const firebase_id_token = await getIdToken(result.user, true);
       if (authMode === 'register') {
-        await api.post('/staff/register', {
+        await call('registerWasher', {
           firebase_id_token,
           name: regName.trim(),
           phone: phoneNumber(),
@@ -201,19 +190,18 @@ function Main() {
           area: regArea.trim(),
           vehicle: regVehicle
         });
-        setAuthMode('signin'); setVerificationId(''); setAuthCode('');
-        setAuthMessage('Registration received. The owner must approve your account before you can sign in.');
+        dispatch(authForm.registered());
         return;
       }
-      const { data } = await api.post('/auth/firebase', { firebase_id_token, app_role: 'staff' });
+      const data = await call('firebaseLogin', firebase_id_token);
       if (!data?.token) throw new Error('Sign-in did not complete. Please try again.');
       await saveToken(TOKEN_KEY, data.token).catch(() => {});
       await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(data.profile || {})).catch(() => {});
-      setToken(data.token); setProfile(data.profile || null); setVerificationId(''); setAuthCode('');
-      await load('upcoming', data.token);
+      dispatch(signedIn({ token: data.token, profile: data.profile || null })); dispatch(authForm.signInCompleted());
+      await load('upcoming');
     } catch (error) {
       const message = (error?.response || error?.isAxiosError ? errorMessage(error) : '') || describeFirebaseError(error) || errorMessage(error);
-      setAuthMessage(message);
+      dispatch(authForm.messageSet(message));
       Alert.alert(authMode === 'register' ? 'Registration failed' : 'Sign in failed', message);
     } finally { setBusy(false); }
   });
@@ -221,10 +209,8 @@ function Main() {
   const openJob = async item => {
     if (item.job_status === 'completed') return Alert.alert(item.booking_code, 'This job is already completed.');
     if (!item?.id) return;
-    setPhotos([]); setOtp(''); setOtpError(''); setJob(item);
-    // A started job resumes at the photo step it reached (the start code was already verified).
-    if (item.job_status === 'in_progress') return setPhase(Number(item.before_photo_count) >= 4 ? 'after' : 'before');
-    setPhase();
+    dispatch(work.jobOpened(item));
+    if (item.job_status === 'in_progress') return;
     Alert.alert('New customer location', item.customer_lat && item.customer_lng ? 'Customer parking is ready on the map. Tap Navigate to start directions.' : 'Customer address is ready. Tap Navigate to open directions.');
     await requestLocation().catch(() => {});
   };
@@ -237,23 +223,21 @@ function Main() {
 
   const start = once(async () => {
     if (!/^\d{4}$/.test(otp)) {
-      setOtpError('Enter the 4-digit Start OTP shown to the customer.');
+      dispatch(work.otpErrorSet('Enter the 4-digit Start OTP shown to the customer.'));
       return;
     }
     try {
-      setOtpBusy(true);
-      setOtpError('');
-      const { data } = await api.post('/staff/verify-otp', { booking_id: job.id, entered_otp: otp }, headers());
+      dispatch(work.otpBusyChanged(true));
+      dispatch(work.otpErrorSet(''));
+      const data = await call('verifyStartOtp', { bookingId: job.id, otp });
       if (!data?.success) throw new Error(data?.error || 'The OTP was not accepted.');
-      setPhase('before');
-      setPhotos([]);
-      setOtp('');
+      dispatch(work.washStarted());
     } catch (error) {
       if (error?.sessionExpired) return;
       const message = errorMessage(error);
-      setOtpError(message);
+      dispatch(work.otpErrorSet(message));
       Alert.alert('Start OTP not accepted', message);
-    } finally { setOtpBusy(false); }
+    } finally { dispatch(work.otpBusyChanged(false)); }
   });
 
   const photo = once(async () => {
@@ -266,36 +250,36 @@ function Main() {
     }
     const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7, exif: false });
     if (result.canceled || !result.assets?.[0]?.uri) return;
-    const compressed = await compressPhoto(result.assets[0]);
-    setPhotos(current => (current.length >= MAX_PHOTOS ? current : [...current, compressed]));
+    dispatch(work.photoAdded(await compressPhoto(result.assets[0])));
   });
 
+  // Photos are sent as FormData, which does not belong in the store, so this call uses axios directly.
   const postPhotos = () => {
     const form = new FormData();
     form.append('booking_id', String(job.id));
     form.append('phase', phase);
     photos.forEach((item, index) => form.append('photos', { uri: item.uri, name: `${phase}-${index}.jpg`, type: 'image/jpeg' }));
-    return api.post('/staff/upload-photos', form, { timeout: UPLOAD_TIMEOUT_MS, headers: { ...headers().headers, 'Content-Type': 'multipart/form-data' } });
+    return api.post('/staff/upload-photos', form, { timeout: UPLOAD_TIMEOUT_MS, headers: { ...authHeaders(fresh().session.token), 'Content-Type': 'multipart/form-data' } });
   };
 
   const upload = once(async () => {
     if (photos.length < 4) return Alert.alert('Four required', `Capture at least four ${phase} photos.`);
     try {
-      setUploading(true);
+      dispatch(work.uploadingChanged(true));
       const afterAlreadyStored = phase === 'after' && afterUploadedFor.current === job.id;
       if (!afterAlreadyStored) {
         // One automatic retry for a dropped mobile connection; server errors are shown immediately.
         try { await postPhotos(); } catch (error) { if (!isNetworkFailure(error)) throw error; await postPhotos(); }
       }
-      if (phase === 'before') { setPhase('after'); setPhotos([]); return; }
+      if (phase === 'before') { dispatch(work.beforePhotosSaved()); return; }
       afterUploadedFor.current = job.id;
-      await api.post('/staff/complete-job', { booking_id: job.id, staff_remarks: 'Completed via partner app' }, headers());
+      await call('completeJob', job.id);
       afterUploadedFor.current = null;
       Alert.alert('Saved', 'Photos uploaded and job completed.');
-      setJob(); setPhase(); setPhotos([]); load('completed');
+      dispatch(work.jobClosed()); load('completed');
     } catch (error) {
       if (!error?.sessionExpired) Alert.alert('Upload failed', `${errorMessage(error)} Your photos are kept; tap upload again to retry.`);
-    } finally { setUploading(false); }
+    } finally { dispatch(work.uploadingChanged(false)); }
   });
 
   if (!token) return <SafeAreaView style={s.page}>
@@ -305,26 +289,26 @@ function Main() {
       <Text style={s.title}>{authMode === 'register' ? 'Washer registration' : 'Washer sign in'}</Text>
       <Text style={s.note}>{authMode === 'register' ? 'Register once with your mobile number. The owner approves new washers before jobs are assigned.' : 'Sign in with the same mobile number used for registration.'}</Text>
       {authMode === 'register' && <>
-        <TextInput style={s.in} placeholder="Full name" value={regName} onChangeText={setRegName} autoCapitalize="words" maxLength={120} />
-        <TextInput style={s.in} placeholder="Email" value={regEmail} onChangeText={setRegEmail} autoCapitalize="none" keyboardType="email-address" maxLength={254} />
-        <TextInput style={s.in} placeholder="Service area, e.g. Whitefield" value={regArea} onChangeText={setRegArea} maxLength={100} />
-        <View style={s.row}>{['scooter', 'bike', 'bicycle'].map(item => <Pressable key={item} onPress={() => setRegVehicle(item)} style={[s.choice, regVehicle === item && s.selected]}><Text style={[s.choiceText, regVehicle === item && s.selectedText]}>{item.toUpperCase()}</Text></Pressable>)}</View>
+        <TextInput style={s.in} placeholder="Full name" value={regName} onChangeText={setField('name')} autoCapitalize="words" maxLength={120} />
+        <TextInput style={s.in} placeholder="Email" value={regEmail} onChangeText={setField('email')} autoCapitalize="none" keyboardType="email-address" maxLength={254} />
+        <TextInput style={s.in} placeholder="Service area, e.g. Whitefield" value={regArea} onChangeText={setField('area')} maxLength={100} />
+        <View style={s.row}>{['scooter', 'bike', 'bicycle'].map(item => <Pressable key={item} onPress={() => setField('vehicle')(item)} style={[s.choice, regVehicle === item && s.selected]}><Text style={[s.choiceText, regVehicle === item && s.selectedText]}>{item.toUpperCase()}</Text></Pressable>)}</View>
       </>}
-      <TextInput style={s.in} placeholder="Mobile number" value={authPhone} onChangeText={value => setAuthPhone(value.replace(/[^\d+ ]/g, '').slice(0, 16))} keyboardType="phone-pad" maxLength={16} editable={!verificationId} />
+      <TextInput style={s.in} placeholder="Mobile number" value={authPhone} onChangeText={value => dispatch(authForm.phoneChanged(value))} keyboardType="phone-pad" maxLength={16} editable={!verificationId} />
       {!verificationId
         ? <B title="Send OTP" disabled={busy} onPress={sendOtp} />
         : <>
-          <TextInput style={s.in} placeholder="6-digit OTP" value={authCode} onChangeText={value => setAuthCode(value.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" maxLength={6} />
+          <TextInput style={s.in} placeholder="6-digit OTP" value={authCode} onChangeText={value => dispatch(authForm.codeChanged(value))} keyboardType="number-pad" maxLength={6} />
           <B title={authMode === 'register' ? 'Register washer' : 'Verify and sign in'} disabled={busy} onPress={submitAuth} />
-          <B secondary title="Change number" disabled={busy} onPress={() => { setVerificationId(''); setAuthCode(''); setAuthMessage(''); }} />
+          <B secondary title="Change number" disabled={busy} onPress={() => dispatch(authForm.numberReset())} />
         </>}
       {authMessage ? <Text style={s.message}>{authMessage}</Text> : null}
-      <B secondary title={authMode === 'register' ? 'Already registered? Sign in' : 'New washer? Register'} onPress={() => { setAuthMode(authMode === 'register' ? 'signin' : 'register'); setVerificationId(''); setAuthCode(''); setAuthMessage(''); }} />
+      <B secondary title={authMode === 'register' ? 'Already registered? Sign in' : 'New washer? Register'} onPress={() => dispatch(authForm.modeToggled())} />
     </ScrollView>
   </SafeAreaView>;
 
   if (job && !phase) return <SafeAreaView style={s.full}><ScrollView contentContainerStyle={s.page}>
-    <View style={s.jobTop}><Text style={s.logo}>Clean Ova Partner</Text><B secondary title="Back to jobs" onPress={() => setJob()} /></View>
+    <View style={s.jobTop}><Text style={s.logo}>Clean Ova Partner</Text><B secondary title="Back to jobs" onPress={() => dispatch(work.jobClosed())} /></View>
     <View style={s.stepRow}>
       <View style={[s.step, s.stepDone]}><Text style={s.stepText}>1 Arrived</Text></View>
       <View style={s.step}><Text style={s.stepText}>2 Inspect</Text></View>
@@ -346,7 +330,7 @@ function Main() {
     <View style={s.otpCard}>
       <Text style={s.otpTitle}>Start OTP</Text>
       <Text style={s.note}>Ask the customer for the 4-digit OTP shown after payment. The washer app never shows this code.</Text>
-      <TextInput style={[s.in, s.otpInput]} placeholder="0000" keyboardType="number-pad" value={otp} onChangeText={value => { setOtp(value.replace(/\D/g, '').slice(0, 4)); setOtpError(''); }} maxLength={4} />
+      <TextInput style={[s.in, s.otpInput]} placeholder="0000" keyboardType="number-pad" value={otp} onChangeText={value => dispatch(work.otpChanged(value))} maxLength={4} />
       {otpError ? <Text style={s.errorText}>{otpError}</Text> : null}
       <B title={otpBusy ? 'Verifying OTP…' : 'Verify and start wash'} disabled={otpBusy || otp.length !== 4} onPress={start} />
     </View>
@@ -357,7 +341,7 @@ function Main() {
     <Text>{photos.length}/4 photos captured</Text>
     <B title="Capture photo" disabled={uploading || photos.length >= MAX_PHOTOS} onPress={photo} />
     <B title={uploading ? 'Uploading…' : phase === 'before' ? 'Upload before photos' : 'Upload & complete job'} disabled={uploading || photos.length < 4} onPress={upload} />
-    <B secondary title="Back to jobs (progress is saved)" disabled={uploading} onPress={() => { setJob(); setPhase(); setPhotos([]); load('in_progress'); }} />
+    <B secondary title="Back to jobs (progress is saved)" disabled={uploading} onPress={() => { dispatch(work.jobClosed()); load('in_progress'); }} />
   </SafeAreaView>;
 
   return <SafeAreaView style={s.full}><View style={s.page}>
@@ -401,5 +385,5 @@ const s = StyleSheet.create({
 });
 
 export default function App() {
-  return <SafeAreaProvider><Main /></SafeAreaProvider>;
+  return <Provider store={store}><SafeAreaProvider><Main /></SafeAreaProvider></Provider>;
 }

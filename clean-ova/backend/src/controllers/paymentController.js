@@ -1,4 +1,4 @@
-import { db } from '../config/db.js';
+import { beginReadCommitted, db } from '../config/db.js';
 import { code } from '../utils/booking.js';
 import { getPaymentProvider } from '../payments/provider.js';
 import { calculateOrderTotals, rupeesToPaise } from '../payments/pricing.js';
@@ -161,6 +161,7 @@ export function sameBookingRequest(payment, body) {
 }
 
 const LOCK_CONTENTION = new Set(['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT']);
+const LOCK_RETRIES = 3;
 const IDEMPOTENCY_MISMATCH = 'This Idempotency-Key was already used for a different booking. Start a new payment.';
 
 export async function createPayment(req, res, next) {
@@ -172,14 +173,14 @@ export async function createPayment(req, res, next) {
     await provider.createPayment({});
 
     connection = await db.getConnection();
-    await connection.beginTransaction();
+    await beginReadCommitted(connection);
     const [[existing]] = await connection.execute(
       `SELECT payment_reference FROM payments WHERE user_id=? AND idempotency_key=? FOR UPDATE`,
       [req.user.id, idempotencyKey]
     );
     if (existing) {
       await connection.commit();
-      const payment = await findPaymentForCustomer(existing.payment_reference, req.user.id);
+      const payment = await findPaymentForCustomer(existing.payment_reference, req.user.id, connection);
       if (!sameBookingRequest(payment, req.body)) throw new PaymentRequestError(IDEMPOTENCY_MISMATCH);
       return res.json(paymentResponse(payment));
     }
@@ -237,10 +238,16 @@ export async function createPayment(req, res, next) {
       couponCode: quote.coupon?.code || null
     });
     await connection.commit();
-    const payment = await findPaymentForCustomer(paymentRef, req.user.id);
+    // Read with the connection this request already holds: asking the pool for a second one
+    // while holding the first deadlocked the whole pool under 100 simultaneous payments.
+    const payment = await findPaymentForCustomer(paymentRef, req.user.id, connection);
     return res.status(201).json(paymentResponse(payment));
   } catch (error) {
-    if (connection) await connection.rollback().catch(() => {});
+    if (connection) {
+      await connection.rollback().catch(() => {});
+      connection.release(); // released before any pool lookup below (see the note after commit)
+      connection = null;
+    }
     if (error.code === 'ER_DUP_ENTRY' && /idempotency/i.test(error.message)) {
       // Two parallel requests with the same key: the loser returns the winner's payment.
       try {
@@ -250,7 +257,18 @@ export async function createPayment(req, res, next) {
         return next(new PaymentRequestError(IDEMPOTENCY_MISMATCH));
       } catch (lookupError) { return next(lookupError); }
     }
-    if (LOCK_CONTENTION.has(error.code)) return next(new PaymentRequestError('This slot is busy right now. Please try again.', 409));
+    // A deadlock, or the (very rare) clash of a random booking code: nothing was saved, so retry.
+    if (LOCK_CONTENTION.has(error.code) || (error.code === 'ER_DUP_ENTRY' && /booking_code/.test(error.message))) {
+      // The transaction was rolled back, so it is safe to run again. Retry a few
+      // times with a short random wait before asking the customer to try again.
+      const attempt = (req.lockRetries || 0) + 1;
+      if (attempt <= LOCK_RETRIES) {
+        req.lockRetries = attempt;
+        await new Promise(resolve => setTimeout(resolve, 25 + Math.random() * 75 * attempt));
+        return createPayment(req, res, next);
+      }
+      return next(new PaymentRequestError('This slot is busy right now. Please try again.', 409));
+    }
     return next(error);
   } finally {
     connection?.release();

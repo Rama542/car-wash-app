@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { db } from '../config/db.js';
+import { beginReadCommitted, db } from '../config/db.js';
 import { notify } from '../utils/fcm.js';
 import { getPaymentProvider } from './provider.js';
 import { OPEN_PAYMENT_STATUSES, PaymentVerificationError } from './upi.js';
@@ -99,7 +99,7 @@ export async function expirePaymentIfNeeded(paymentReference) {
   let connection;
   try {
     connection = await db.getConnection();
-    await connection.beginTransaction();
+    await beginReadCommitted(connection);
     const payment = await findPayment(paymentReference, connection, true);
     if (!payment) {
       await connection.rollback();
@@ -114,7 +114,7 @@ export async function expirePaymentIfNeeded(paymentReference) {
       await writePaymentAudit(connection, payment.id, 'system', null, 'payment_expired', { expiresAt: payment.expires_at });
     }
     await connection.commit();
-    return await findPayment(paymentReference);
+    return await findPayment(paymentReference, connection);
   } catch (error) {
     if (connection) await connection.rollback();
     throw error;
@@ -246,13 +246,33 @@ export async function retryRequiredRefunds(limit = 20) {
   return outcome;
 }
 
-export async function applyProviderResult({ paymentReference, result, source = 'verification' }) {
+const LOCK_CONTENTION = new Set(['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT']);
+const LOCK_RETRIES = 3;
+
+/**
+ * Applies a provider result (webhook or verification) to a payment and its booking.
+ * Many confirmations at once can deadlock in MySQL; the transaction is then rolled
+ * back with nothing sent (notifications and refunds go out only after commit), so it
+ * is retried a few times instead of failing the webhook.
+ */
+export async function applyProviderResult(input) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await applyProviderResultOnce(input);
+    } catch (error) {
+      if (!LOCK_CONTENTION.has(error.code) || attempt >= LOCK_RETRIES) throw error;
+      await new Promise(resolve => setTimeout(resolve, 25 + Math.random() * 75 * (attempt + 1)));
+    }
+  }
+}
+
+async function applyProviderResultOnce({ paymentReference, result, source = 'verification' }) {
   let connection;
   let notification;
   let refundToSend;
   try {
     connection = await db.getConnection();
-    await connection.beginTransaction();
+    await beginReadCommitted(connection);
     const payment = await findPayment(paymentReference, connection, true);
     if (!payment) throw new PaymentVerificationError('Payment was not found');
     const status = String(result.status || 'PENDING').toUpperCase();
@@ -260,7 +280,7 @@ export async function applyProviderResult({ paymentReference, result, source = '
     // Terminal money states never move again, whatever a replayed event says.
     if (['SUCCESS', 'REFUND_PENDING', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(payment.payment_status)) {
       await connection.commit();
-      return await findPayment(paymentReference);
+      return await findPayment(paymentReference, connection);
     }
     if (result.providerOrderId && payment.provider_order_id && String(result.providerOrderId) !== String(payment.provider_order_id)) {
       throw new PaymentVerificationError('Provider order reference does not match');
@@ -270,7 +290,7 @@ export async function applyProviderResult({ paymentReference, result, source = '
       await connection.execute(`UPDATE payments SET payment_status='PENDING', provider_status=? WHERE id=? AND payment_status IN ('CREATED','PENDING','VERIFYING')`, [result.providerStatus || 'PENDING', payment.id]);
       await writePaymentAudit(connection, payment.id, 'system', null, `${source}_pending`, { providerStatus: result.providerStatus || null });
       await connection.commit();
-      return await findPayment(paymentReference);
+      return await findPayment(paymentReference, connection);
     }
 
     if (status === 'FAILED') {
@@ -278,7 +298,7 @@ export async function applyProviderResult({ paymentReference, result, source = '
       await connection.execute(`UPDATE bookings SET booking_state='cancelled', job_status='cancelled' WHERE id=? AND booking_state='reserved'`, [payment.booking_id]);
       await writePaymentAudit(connection, payment.id, 'system', null, `${source}_failed`, { providerStatus: result.providerStatus || null });
       await connection.commit();
-      return await findPayment(paymentReference);
+      return await findPayment(paymentReference, connection);
     }
 
     if (status !== 'SUCCESS') throw new PaymentVerificationError('Provider returned an unsupported payment status');
@@ -294,7 +314,7 @@ export async function applyProviderResult({ paymentReference, result, source = '
     const resolve = async reason => {
       refundToSend = await createRefundResolution(connection, payment, result, reason);
       await connection.commit();
-      return findPayment(paymentReference);
+      return findPayment(paymentReference, connection);
     };
 
     const coupon = await couponCanBeRedeemed(connection, payment, { late });
@@ -335,7 +355,7 @@ export async function applyProviderResult({ paymentReference, result, source = '
     });
     await connection.commit();
     notification = { token: payment.fcm_token, bookingCode: payment.booking_code };
-    return await findPayment(paymentReference);
+    return await findPayment(paymentReference, connection);
   } catch (error) {
     if (connection) await connection.rollback().catch(() => {});
     throw error;
