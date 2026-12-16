@@ -46,7 +46,9 @@ export function validateEnv(env = process.env) {
     if (origins.some(origin => origin.startsWith('http://') && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))) warnings.push('CORS_ORIGINS contains a plain http:// origin; use https:// in production');
     const provider = (env.PAYMENT_PROVIDER || 'direct_upi').toLowerCase();
     const mode = (env.PAYMENT_MODE || 'sandbox').toLowerCase();
-    if (provider === 'razorpay') {
+    if (env.PAYMENTS_ENABLED === 'false') {
+      warnings.push('PAYMENTS_ENABLED=false: customers can browse and price washes, but cannot pay or book yet.');
+    } else if (provider === 'razorpay') {
       for (const key of ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET']) if (!env[key]) errors.push(`${key} is required in live mode with PAYMENT_PROVIDER=razorpay`);
       if (env.RAZORPAY_WEBHOOK_SECRET && env.RAZORPAY_WEBHOOK_SECRET.length < 16) errors.push('RAZORPAY_WEBHOOK_SECRET is too short; use a long random value');
       if (env.RAZORPAY_KEY_ID?.startsWith('rzp_test_')) warnings.push('Live mode is using a Razorpay TEST key (rzp_test_...) - no real money will be collected');
@@ -56,7 +58,7 @@ export function validateEnv(env = process.env) {
       errors.push('BANK_WEBHOOK_SECRET is required in live mode');
     }
     if (env.RATE_LIMIT_DISABLED === 'true') errors.push('RATE_LIMIT_DISABLED=true is only allowed outside live mode');
-    if (!env.CLOUDFLARE_ACCOUNT_ID && !env.PUBLIC_API_BASE_URL) warnings.push('Neither R2 nor PUBLIC_API_BASE_URL is set; local photo links will be relative');
+    if (!env.CLOUDFLARE_ACCOUNT_ID && !env.PUBLIC_API_BASE_URL && !env.RENDER_EXTERNAL_URL) warnings.push('Neither R2 nor PUBLIC_API_BASE_URL is set; local photo links will be relative');
   }
   return { live, errors, warnings };
 }

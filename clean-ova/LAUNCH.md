@@ -30,8 +30,10 @@ is external and photos go to R2.
 
 ### 2a. API secrets (Render → clean-ova-api → Environment)
 
-`render.yaml` already sets the fixed values (production mode, pool size 40, Razorpay as provider,
-and so on). Render asks for each of these the first time you deploy:
+`render.yaml` already sets the fixed values. It currently starts on the **free plan with payments
+switched off** (`PAYMENTS_ENABLED=false`, pool size 10) for phone testing; the comment at its top lists
+what to change before launch. Render asks for the database, Firebase and admin values the first time
+you deploy; add the payment and photo keys below later in Render → Environment:
 
 | Variable | Where to get it |
 |---|---|
@@ -92,11 +94,17 @@ work in a store build.
 2. Push this repo to GitHub (`Rama542/car-wash-app`).
 3. Render → **New → Blueprint** → choose the repo. Render reads `render.yaml`, builds
    `clean-ova/backend/Dockerfile`, and asks for every secret from section 2a.
+   For Aiven's free MySQL, `DB_SSL_CA` is the whole text of the CA certificate (Aiven service page →
+   "CA certificate" → Show), pasted as is, including the BEGIN and END lines.
 4. On each start the container runs `node scripts/migrate.mjs` first. This creates or updates the
    tables, and it is safe to run every time. Then it starts the API.
 5. Check `https://<your-service>.onrender.com/health`. It should show `"database":true` and
    `"liveMode":true`.
-6. Custom domain: Render → Settings → Custom Domains → `api.cleanova.in`, then add the CNAME it
+6. Free plan only: the server sleeps after 15 idle minutes, so the first request after that takes
+   about a minute (the apps wait up to 60 seconds). Washer photos are kept on the server's disk and
+   are lost on each redeploy until R2 is set up. New service pincodes are added in the owner
+   dashboard → Areas.
+7. Custom domain: Render → Settings → Custom Domains → `api.cleanova.in`, then add the CNAME it
    shows in Cloudflare DNS (set the proxy to "DNS only" until Render issues the certificate).
 
 Test the Docker image locally (needs Docker Desktop, which is not installed on this PC yet):

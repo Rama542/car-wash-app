@@ -37,6 +37,14 @@ test('validateEnv rejects weak JWT secret, wildcard CORS, missing webhook secret
   assert.ok(validateEnv({ ...liveBase, DB_PASSWORD: '' }).errors.length);
 });
 
+test('validateEnv lets live mode start without Razorpay keys only when payments are switched off', () => {
+  const noKeys = { ...liveBase, RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '', RAZORPAY_WEBHOOK_SECRET: '' };
+  assert.ok(validateEnv(noKeys).errors.some(e => e.includes('RAZORPAY_KEY_ID')));
+  const off = validateEnv({ ...noKeys, PAYMENTS_ENABLED: 'false' });
+  assert.deepEqual(off.errors, []);
+  assert.ok(off.warnings.some(w => w.includes('PAYMENTS_ENABLED=false')));
+});
+
 test('validateEnv only warns about a weak secret in development', () => {
   const result = validateEnv({ JWT_SECRET: 'dev', DB_HOST: 'h', DB_USER: 'u', DB_NAME: 'n' });
   assert.equal(result.errors.length, 0);

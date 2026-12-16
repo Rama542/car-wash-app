@@ -65,6 +65,26 @@ export async function updatePricing(req, res, next) {
   } catch (error) { next(error); }
 }
 
+/** Pincodes customers can book in. */
+export async function listServiceAreas(req, res, next) {
+  try {
+    const [rows] = await db.execute('SELECT pincode, area_name, is_active FROM service_areas ORDER BY pincode');
+    res.json(rows.map(row => ({ ...row, is_active: Boolean(row.is_active) })));
+  } catch (error) { next(error); }
+}
+
+/** Adds a pincode, or renames / switches an existing one on or off. */
+export async function saveServiceArea(req, res, next) {
+  try {
+    const { pincode, area_name, is_active = true } = req.body;
+    await db.execute(
+      'INSERT INTO service_areas(pincode,area_name,is_active) VALUES(?,?,?) ON DUPLICATE KEY UPDATE area_name=VALUES(area_name),is_active=VALUES(is_active)',
+      [pincode, area_name, is_active]
+    );
+    res.json({ success: true });
+  } catch (error) { next(error); }
+}
+
 export async function staffList(req, res, next) {
   try {
     const [staff] = await db.execute('SELECT s.*, p.phone AS reserved_phone FROM staff s LEFT JOIN washer_phone_claims p ON p.staff_id=s.id ORDER BY s.created_at DESC');

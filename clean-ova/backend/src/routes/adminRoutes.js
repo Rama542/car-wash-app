@@ -6,6 +6,8 @@ import { validate } from '../middleware/validate.js';
 import {
   assignStaff,
   listBookings,
+  listServiceAreas,
+  saveServiceArea,
   mergeStaff,
   reservePhones,
   setStaffStatus,
@@ -103,6 +105,12 @@ r.post('/pricing', validate(z.object({
   price: z.coerce.number().min(1).max(100000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6, 'At most two decimals')
 })), updatePricing);
 r.post('/staff/toggle', validate(z.object({ staff_id: id })), toggleStaff);
+r.get('/service-areas', listServiceAreas);
+r.post('/service-areas', validate(z.object({
+  pincode: z.string().trim().regex(/^[1-9]\d{5}$/, 'Enter a 6-digit pincode.'),
+  area_name: z.string().trim().min(2).max(100),
+  is_active: z.boolean().optional()
+})), saveServiceArea);
 
 const paymentRef = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) });
 r.get('/payments/export', exportAdminPayments);

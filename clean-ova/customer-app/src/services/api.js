@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://10.0.2.2:5000/api';
-export const api = axios.create({ baseURL: API_URL, timeout: 20000, headers: { Accept: 'application/json' } });
+export const api = axios.create({ baseURL: API_URL, timeout: 60000, headers: { Accept: 'application/json' } });
 export const setToken = t => { if (t) api.defaults.headers.common.Authorization = `Bearer ${t}`; else delete api.defaults.headers.common.Authorization; };
 
 let unauthorizedHandler = null;
@@ -36,11 +36,12 @@ export const errorMessage = (error, fallback = 'Something went wrong. Please try
   if (response) {
     if (response.status === 401) return serverText || 'Your session has ended. Please sign in again.';
     if (response.status === 429) return serverText || 'Too many attempts. Please wait a minute and try again.';
-    if (response.status >= 500) return __DEV__ && serverText ? serverText : 'Our server is having trouble right now. Please try again in a minute.';
+    // A 5xx with a `code` carries a message written for users (e.g. PAYMENTS_DISABLED); other 5xx text stays hidden.
+    if (response.status >= 500) return (__DEV__ || typeof data?.code === 'string') && serverText ? serverText : 'Our server is having trouble right now. Please try again in a minute.';
     return serverText || fallback;
   }
   if (error?.code === 'ERR_BAD_RESPONSE') return 'The server sent an unexpected response. Please try again in a minute.';
-  if (error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT' || /timeout/i.test(String(error?.message))) return 'The server took too long to respond. Check your internet connection and try again.';
+  if (error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT' || /timeout/i.test(String(error?.message))) return 'The server took too long to respond. It may have been starting up; check your internet connection and try again.';
   if (error?.isAxiosError || /network error/i.test(String(error?.message))) {
     return __DEV__
       ? `Cannot reach the Clean Ova server at ${API_URL}. Start the backend, make sure your phone and computer are on the same Wi-Fi, and check EXPO_PUBLIC_API_URL.`

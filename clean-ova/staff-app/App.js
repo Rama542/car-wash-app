@@ -1,8 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import { Provider, useDispatch, useSelector, useStore } from 'react-redux';
-import { Alert, FlatList, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import * as Location from 'expo-location';
+import Constants from 'expo-constants';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -36,7 +37,11 @@ async function compressPhoto(asset) {
 
 const B = ({ title, onPress, disabled, secondary }) => <Pressable style={[s.b, secondary && s.secondary, disabled && { opacity: 0.4 }]} disabled={disabled} onPress={onPress}><Text style={[s.bt, secondary && s.secondaryText]}>{title}</Text></Pressable>;
 
+// Android's Google map crashes the app when the build has no Maps API key, so show the address instead.
+const MAPS_READY = Platform.OS !== 'android' || Boolean(Constants.expoConfig?.android?.config?.googleMaps?.apiKey);
+
 function JobMap({ job, staffLocation }) {
+  if (!MAPS_READY) return <View style={s.mapCard}><Text style={s.mapNoticeText}>Customer address: {job.address || 'not given'}. Tap Navigate to open directions in Google Maps.</Text></View>;
   const latitude = Number(job.customer_lat);
   const longitude = Number(job.customer_lng);
   const hasCustomer = Number.isFinite(latitude) && Number.isFinite(longitude);
@@ -393,6 +398,7 @@ const s = StyleSheet.create({
   openMap: { color: '#087a5d', fontWeight: '700', marginTop: 4 },
   mapWrap: { height: 240, borderRadius: 18, overflow: 'hidden', backgroundColor: '#dbeafe', borderWidth: 1, borderColor: '#dbe5e2' },
   map: { flex: 1 }, mapNotice: { position: 'absolute', left: 12, right: 12, bottom: 12, backgroundColor: '#fff', padding: 10, borderRadius: 10 },
+  mapCard: { backgroundColor: '#fff', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: '#dbe5e2' },
   mapNoticeText: { fontSize: 12, color: '#475569' }
 });
 

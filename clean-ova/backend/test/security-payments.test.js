@@ -322,3 +322,19 @@ test('Razorpay webhook results carry the link id so a paid event for another lin
   const reserialized = JSON.stringify(JSON.parse(body), null, 1);
   await assert.rejects(razorpayProvider().handleWebhook({ rawBody: Buffer.from(reserialized), headers: { 'x-razorpay-signature': signature } }), /signature/);
 });
+
+test('createPayment refuses with a clear message while PAYMENTS_ENABLED=false, before touching the database', async () => {
+  const { createPayment } = await import('../src/controllers/paymentController.js');
+  const before = process.env.PAYMENTS_ENABLED;
+  process.env.PAYMENTS_ENABLED = 'false';
+  try {
+    let status, body;
+    const res = { status(code) { status = code; return this; }, json(data) { body = data; return this; } };
+    await createPayment({ body: {}, headers: {}, user: { id: 1, role: 'customer' } }, res, error => { throw error; });
+    assert.equal(status, 503);
+    assert.equal(body.code, 'PAYMENTS_DISABLED');
+    assert.match(body.error, /nothing was charged/);
+  } finally {
+    if (before === undefined) delete process.env.PAYMENTS_ENABLED; else process.env.PAYMENTS_ENABLED = before;
+  }
+});

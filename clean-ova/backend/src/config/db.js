@@ -26,7 +26,7 @@ export const db = mysql.createPool({
   enableKeepAlive: true,
   keepAliveInitialDelay: 10000,
   timezone: 'Z',
-  ...(process.env.DB_SSL === 'true' ? { ssl: { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' } } : {})
+  ...(process.env.DB_SSL === 'true' ? { ssl: { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false', ...(process.env.DB_SSL_CA ? { ca: process.env.DB_SSL_CA.replace(/\\n/g, '\n') } : {}) } } : {})
 });
 
 // mysql2 lets getConnection() wait forever for a free connection. If code ever holds one

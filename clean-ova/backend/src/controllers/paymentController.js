@@ -165,6 +165,10 @@ const LOCK_RETRIES = 3;
 const IDEMPOTENCY_MISMATCH = 'This Idempotency-Key was already used for a different booking. Start a new payment.';
 
 export async function createPayment(req, res, next) {
+  // PAYMENTS_ENABLED=false: the app runs (sign-in, slots, prices) before payment keys exist.
+  if (process.env.PAYMENTS_ENABLED === 'false') {
+    return res.status(503).json({ error: 'Online payment is not switched on yet. Your booking was not made and nothing was charged. Please try again later.', code: 'PAYMENTS_DISABLED' });
+  }
   let connection;
   try {
     const idempotencyKey = requireIdempotencyKey(req);

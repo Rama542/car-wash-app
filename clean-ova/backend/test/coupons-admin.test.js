@@ -251,3 +251,33 @@ test('changing the code of a used coupon is refused', async () => {
     assert.equal(response.status, 409);
   });
 });
+
+/* ---------- service areas ---------- */
+
+test('service areas: admin only, pincode validated, saved as an upsert', async () => {
+  await withServer(async base => {
+    const calls = [];
+    db.execute = async (sql, params) => {
+      calls.push({ sql, params });
+      return /^SELECT/i.test(sql) ? [[{ pincode: '560067', area_name: 'Kadugodi', is_active: 1 }]] : [{ affectedRows: 1 }];
+    };
+    assert.equal((await call(base, '/service-areas', { role: 'customer' })).status, 403);
+    assert.equal((await call(base, '/service-areas', { method: 'POST', role: 'staff', body: { pincode: '560037', area_name: 'Marathahalli' } })).status, 403);
+    assert.equal(calls.length, 0, 'non-admins never reach the database');
+
+    const list = await call(base, '/service-areas');
+    assert.equal(list.status, 200);
+    assert.deepEqual(await list.json(), [{ pincode: '560067', area_name: 'Kadugodi', is_active: true }]);
+
+    for (const body of [{ pincode: '56003', area_name: 'X1' }, { pincode: '060037', area_name: 'Bad' }, { pincode: '560037', area_name: '' }]) {
+      assert.equal((await call(base, '/service-areas', { method: 'POST', body })).status, 422, JSON.stringify(body));
+    }
+    assert.equal(calls.length, 1, 'bad input never reaches the database');
+
+    const saved = await call(base, '/service-areas', { method: 'POST', body: { pincode: ' 560037 ', area_name: ' Marathahalli ', is_active: false } });
+    assert.ok(saved.status < 300, `status ${saved.status}`);
+    const insert = calls.at(-1);
+    assert.match(insert.sql, /ON DUPLICATE KEY UPDATE/);
+    assert.deepEqual(insert.params, ['560037', 'Marathahalli', false]);
+  });
+});

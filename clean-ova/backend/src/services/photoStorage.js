@@ -11,6 +11,9 @@ const HEIF_BRANDS = new Set(['mif1', 'msf1']);
 export const MIN_PHOTO_BYTES = 100;
 export const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || 'uploads');
 
+// Render sets RENDER_EXTERNAL_URL itself, so photo links work there without extra setup.
+const publicBaseUrl = () => (process.env.PUBLIC_API_BASE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
+
 export const r2Configured = () => Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY && process.env.R2_BUCKET_NAME && process.env.R2_PUBLIC_DOMAIN);
 
 /**
@@ -51,7 +54,7 @@ export async function storePhoto({ bookingId, phase, file }) {
   if (!target.startsWith(UPLOAD_DIR + path.sep)) throw Object.assign(new Error('Invalid photo path'), { status: 422 });
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, file.buffer, { flag: 'wx' });
-  return `${(process.env.PUBLIC_API_BASE_URL || '').replace(/\/$/, '')}/uploads/${key}`;
+  return `${publicBaseUrl()}/uploads/${key}`;
 }
 
 /**
@@ -62,7 +65,7 @@ export async function storePhoto({ bookingId, phase, file }) {
 export async function deletePhotos(urls) {
   const prefixes = [
     r2Configured() ? `${process.env.R2_PUBLIC_DOMAIN.replace(/\/$/, '')}/` : null,
-    `${(process.env.PUBLIC_API_BASE_URL || '').replace(/\/$/, '')}/uploads/`
+    `${publicBaseUrl()}/uploads/`
   ].filter(Boolean);
   let removed = 0;
   for (const url of urls) {

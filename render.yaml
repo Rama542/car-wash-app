@@ -1,5 +1,14 @@
 # Render Blueprint for the Clean Ova API (Docker). Render -> New -> Blueprint -> pick this repo.
 # Every "sync: false" value is a secret: Render asks for it once in the dashboard. Never commit them.
+#
+# This file starts on the FREE plan with payments switched off, for phone testing.
+# Before launch (see clean-ova/LAUNCH.md):
+#   - plan: standard and DB_POOL_LIMIT "40" (the settings that passed the 500-user test)
+#   - PAYMENTS_ENABLED "true", then add RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET
+#   - photos: add CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_DOMAIN
+#     (without R2, washer photos are kept on Render's disk and are lost on every redeploy)
+#   - CORS_ORIGINS: the https address of the owner dashboard on Vercel
+# Add those in Render -> clean-ova-api -> Environment.
 services:
   - type: web
     name: clean-ova-api
@@ -7,7 +16,7 @@ services:
     rootDir: clean-ova/backend
     dockerfilePath: ./Dockerfile
     region: singapore          # closest Render region to India
-    plan: standard             # 2 GB RAM; "starter" also works for a soft launch
+    plan: free                 # sleeps after 15 idle minutes; the first request then takes ~1 minute
     healthCheckPath: /health
     autoDeploy: true
     envVars:
@@ -22,13 +31,15 @@ services:
       - key: TRUST_PROXY
         value: "1"
       - key: DB_POOL_LIMIT
-        value: "40"            # 500 users tested locally with 40, zero failures
+        value: "10"            # Aiven's free MySQL allows few connections; use 40 on a paid database
       - key: DB_QUEUE_LIMIT
         value: "500"
       - key: DB_SSL
         value: "true"
       - key: AUTH_RATE_LIMIT_MAX
         value: "200"           # many phones share one mobile-network IP in India
+      - key: PAYMENTS_ENABLED
+        value: "false"         # switch to "true" once the Razorpay keys are added
       - key: PAYMENT_PROVIDER
         value: razorpay
       - key: PAYMENT_MODE
@@ -41,25 +52,19 @@ services:
         value: Clean Ova
       - key: R2_BUCKET_NAME
         value: cleanova-car-photos
+      - key: FIREBASE_PROJECT_ID
+        value: car-wash-2401f
+      - key: CORS_ORIGINS
+        value: http://localhost:5173   # lets the owner dashboard run on your PC; add the Vercel URL later
       - key: JWT_SECRET
         generateValue: true
       # ---- secrets you paste in the Render dashboard ----
-      - { key: CORS_ORIGINS, sync: false }            # https://admin.YOURDOMAIN (the Vercel admin URL)
-      - { key: PUBLIC_API_BASE_URL, sync: false }     # https://api.YOURDOMAIN
-      - { key: DB_HOST, sync: false }
-      - { key: DB_PORT, sync: false }
-      - { key: DB_USER, sync: false }
-      - { key: DB_PASSWORD, sync: false }
-      - { key: DB_NAME, sync: false }
-      - { key: FIREBASE_PROJECT_ID, sync: false }
-      - { key: FIREBASE_CLIENT_EMAIL, sync: false }
-      - { key: FIREBASE_PRIVATE_KEY, sync: false }
-      - { key: RAZORPAY_KEY_ID, sync: false }
-      - { key: RAZORPAY_KEY_SECRET, sync: false }
-      - { key: RAZORPAY_WEBHOOK_SECRET, sync: false }
-      - { key: CLOUDFLARE_ACCOUNT_ID, sync: false }
-      - { key: R2_ACCESS_KEY_ID, sync: false }
-      - { key: R2_SECRET_ACCESS_KEY, sync: false }
-      - { key: R2_PUBLIC_DOMAIN, sync: false }
-      - { key: ADMIN_EMAILS, sync: false }
-      - { key: GOOGLE_ROUTES_API_KEY, sync: false }
+      - { key: DB_HOST, sync: false }               # Aiven: Host
+      - { key: DB_PORT, sync: false }               # Aiven: Port
+      - { key: DB_USER, sync: false }               # Aiven: User (avnadmin)
+      - { key: DB_PASSWORD, sync: false }           # Aiven: Password
+      - { key: DB_NAME, sync: false }               # Aiven: Database name (defaultdb)
+      - { key: DB_SSL_CA, sync: false }             # Aiven: the whole CA certificate text
+      - { key: FIREBASE_CLIENT_EMAIL, sync: false } # from the Firebase service-account JSON
+      - { key: FIREBASE_PRIVATE_KEY, sync: false }  # from the same JSON, the whole "private_key" value
+      - { key: ADMIN_EMAILS, sync: false }          # Google email(s) allowed into the owner dashboard

@@ -10,7 +10,8 @@ import {
   useAssignStaffMutation, useBulkCreateCouponsMutation, useCreateCouponMutation, useDeleteCouponMutation, useExpireCouponMutation, useFirebaseLoginMutation,
   useGenerateCouponCodeMutation, useGetBookingsQuery, useGetCouponRedemptionsQuery, useGetCouponsQuery, useGetDuplicatesQuery, useGetHealthQuery,
   useGetPaymentsQuery, useGetPaymentSummaryQuery, useGetPricingQuery, useGetStaffQuery, useMergeStaffMutation, useRefundPaymentMutation,
-  useReservePhonesMutation, useRunReconciliationMutation, useSetCouponActiveMutation, useSetStaffStatusMutation, useUpdateCouponMutation, useUpdatePriceMutation
+  useReservePhonesMutation, useRunReconciliationMutation, useSetCouponActiveMutation, useSetStaffStatusMutation, useUpdateCouponMutation, useUpdatePriceMutation,
+  useGetServiceAreasQuery, useSaveServiceAreaMutation
 } from './store/adminApi';
 import './styles.css';
 
@@ -554,6 +555,37 @@ function Pricing({ rows, onEdit }) {
   </tr>)}</tbody></table></section>;
 }
 
+/** Pincodes customers can book in. A pincode that is not here (or is switched off) is refused at booking. */
+function ServiceAreas() {
+  const { data: rows = [], error } = useGetServiceAreasQuery();
+  const [save, { isLoading }] = useSaveServiceAreaMutation();
+  const [pincode, setPincode] = useState('');
+  const [name, setName] = useState('');
+  const [message, setMessage] = useState('');
+  const add = async event => {
+    event.preventDefault();
+    if (!/^[1-9]\d{5}$/.test(pincode.trim()) || name.trim().length < 2) { setMessage('Enter a 6-digit pincode and an area name.'); return; }
+    try { await save({ pincode: pincode.trim(), area_name: name.trim(), is_active: true }).unwrap(); setPincode(''); setName(''); setMessage(`${pincode.trim()} added.`); }
+    catch (failure) { setMessage(errorText(failure)); }
+  };
+  const toggle = async row => {
+    try { await save({ pincode: row.pincode, area_name: row.area_name, is_active: !row.is_active }).unwrap(); }
+    catch (failure) { setMessage(errorText(failure)); }
+  };
+  return <section className="panel"><h2>Service areas</h2>
+    <p>Customers can only book in these pincodes.</p>
+    <form className="inline-form" onSubmit={add}>
+      <input value={pincode} onChange={event => setPincode(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="Pincode, e.g. 560037" inputMode="numeric" />
+      <input value={name} onChange={event => setName(event.target.value)} placeholder="Area name, e.g. Marathahalli" maxLength={100} />
+      <button disabled={isLoading}>Add area</button>
+    </form>
+    {(message || error) && <p role="status">{message || errorText(error)}</p>}
+    <table><thead><tr><th>Pincode</th><th>Area</th><th>Status</th><th /></tr></thead><tbody>{rows.map(row => <tr key={row.pincode}>
+      <td>{row.pincode}</td><td>{row.area_name}</td><td>{row.is_active ? 'Open' : 'Closed'}</td>
+      <td><button className="minor" disabled={isLoading} onClick={() => toggle(row)}>{row.is_active ? 'Close' : 'Open'}</button></td>
+    </tr>)}</tbody></table></section>;
+}
+
 /* ------------------------------ app ------------------------------ */
 
 function App() {
@@ -635,7 +667,7 @@ function Dashboard() {
   });
 
   const refreshPayments = () => dispatch(adminApi.util.invalidateTags(['Payments']));
-  const nav = ['dashboard', 'bookings', 'payments', 'coupons', 'staff', 'pricing'];
+  const nav = ['dashboard', 'bookings', 'payments', 'coupons', 'staff', 'pricing', 'areas'];
   const rows = invalidOnly ? invalidBookings : bookings;
   const closeDialog = () => dispatch(dialogClosed());
   const setView = value => dispatch(viewChanged(value));
@@ -663,6 +695,7 @@ function Dashboard() {
       {view === 'coupons' && <Coupons />}
       {view === 'staff' && <Staff rows={staff} duplicates={duplicates} busy={busy} onApprove={row => setStaffStatus(row, 'active')} onPause={row => setStaffStatus(row, 'inactive')} onReserve={reserve} onMerge={group => dispatch(dialogOpened({ type: 'merge', group }))} />}
       {view === 'pricing' && <Pricing rows={pricing} onEdit={rate} />}
+      {view === 'areas' && <ServiceAreas />}
     </main>
     {dialog?.type === 'assign' && <AssignDialog booking={dialog.booking} staff={staff} onClose={closeDialog} onDone={closeDialog} />}
     {dialog?.type === 'refund' && <RefundDialog payment={dialog.payment} onClose={closeDialog} onDone={closeDialog} />}

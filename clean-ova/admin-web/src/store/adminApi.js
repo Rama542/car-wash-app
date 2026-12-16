@@ -22,7 +22,7 @@ const id = value => encodeURIComponent(String(value));
 export const adminApi = createApi({
   reducerPath: 'adminApi',
   baseQuery: axiosBaseQuery,
-  tagTypes: ['Bookings', 'Staff', 'Pricing', 'Payments', 'Coupons'],
+  tagTypes: ['Bookings', 'Staff', 'Pricing', 'Payments', 'Coupons', 'Areas'],
   refetchOnFocus: true,
   refetchOnReconnect: true,
   endpoints: build => ({
@@ -50,6 +50,8 @@ export const adminApi = createApi({
     setStaffStatus: build.mutation({ query: body => ({ url: '/admin/staff/status', method: 'post', data: body }), invalidatesTags: ['Staff', 'Bookings'] }),
     reservePhones: build.mutation({ query: () => ({ url: '/admin/staff/reserve-phones', method: 'post', data: {} }), invalidatesTags: ['Staff'] }),
     mergeStaff: build.mutation({ query: body => ({ url: '/admin/staff/merge', method: 'post', data: body }), invalidatesTags: ['Staff', 'Bookings'] }),
+    getServiceAreas: build.query({ query: () => ({ url: '/admin/service-areas' }), providesTags: ['Areas'] }),
+    saveServiceArea: build.mutation({ query: body => ({ url: '/admin/service-areas', method: 'post', data: body }), invalidatesTags: ['Areas'] }),
     updatePrice: build.mutation({ query: body => ({ url: '/admin/pricing', method: 'post', data: body }), invalidatesTags: ['Pricing'] }),
 
     // coupons
@@ -75,6 +77,7 @@ export const {
   useFirebaseLoginMutation,
   useGetBookingsQuery, useGetStaffQuery, useGetDuplicatesQuery, useGetPricingQuery, useGetPaymentsQuery, useGetPaymentSummaryQuery, useGetHealthQuery,
   useAssignStaffMutation, useRefundPaymentMutation, useRunReconciliationMutation, useSetStaffStatusMutation, useReservePhonesMutation, useMergeStaffMutation, useUpdatePriceMutation,
+  useGetServiceAreasQuery, useSaveServiceAreaMutation,
   useGetCouponsQuery, useGetCouponRedemptionsQuery, useGenerateCouponCodeMutation, useCreateCouponMutation, useUpdateCouponMutation, useBulkCreateCouponsMutation,
   useSetCouponActiveMutation, useExpireCouponMutation, useDeleteCouponMutation
 } = adminApi;
