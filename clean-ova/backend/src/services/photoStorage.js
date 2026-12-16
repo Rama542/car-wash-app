@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { PutObjectCommand } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { r2 } from '../config/r2.js';
 
 const EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' };
@@ -52,4 +52,30 @@ export async function storePhoto({ bookingId, phase, file }) {
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, file.buffer, { flag: 'wx' });
   return `${(process.env.PUBLIC_API_BASE_URL || '').replace(/\/$/, '')}/uploads/${key}`;
+}
+
+/**
+ * Deletes stored job photos by URL (R2 or local disk). Only URLs this server
+ * created are touched; anything else is ignored. Best effort: a photo that is
+ * already gone is not an error. Returns how many were removed.
+ */
+export async function deletePhotos(urls) {
+  const prefixes = [
+    r2Configured() ? `${process.env.R2_PUBLIC_DOMAIN.replace(/\/$/, '')}/` : null,
+    `${(process.env.PUBLIC_API_BASE_URL || '').replace(/\/$/, '')}/uploads/`
+  ].filter(Boolean);
+  let removed = 0;
+  for (const url of urls) {
+    const prefix = prefixes.find(item => typeof url === 'string' && url.startsWith(item));
+    const key = prefix ? url.slice(prefix.length) : '';
+    if (!/^bookings\/\d+\/(before|after)\/[0-9a-f]{32}\.(jpg|png|webp|heic|heif)$/.test(key)) continue;
+    try {
+      if (prefix.endsWith('/uploads/')) await unlink(path.join(UPLOAD_DIR, key));
+      else await r2.send(new DeleteObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key }));
+      removed += 1;
+    } catch (error) {
+      if (error?.code !== 'ENOENT') console.error('photo delete failed', error?.code || error?.name);
+    }
+  }
+  return removed;
 }

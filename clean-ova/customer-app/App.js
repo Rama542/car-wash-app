@@ -145,6 +145,18 @@ function Main() {
     await auth.signOut().catch(() => {});
     dispatch(customerApi.util.resetApiState()); goHomeNow();
   };
+  // Play Store and App Store rule: customers can delete their account inside the app.
+  const removeAccount = once(async () => {
+    setBusy(true);
+    try { await call('deleteAccount'); } finally { setBusy(false); }
+    await signOut();
+    Alert.alert(BRAND, 'Your account and personal details have been deleted. Records of past payments are kept without your name or phone number, as the law requires.');
+  });
+  const confirmDeleteAccount = () => Alert.alert(
+    'Delete your account?',
+    'This removes your name, phone number, addresses, car details and photos. It cannot be undone. Unpaid slot holds are released.',
+    [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete account', style: 'destructive', onPress: removeAccount }]
+  );
   const fail = error => {
     if (error?.sessionExpired) return; // onUnauthorized already signed out and told the customer.
     const message = errorMessage(error);
@@ -327,7 +339,7 @@ function Main() {
         : <><Text style={s.hint}>{`Enter the 6-digit code sent to +91 ${phone}`}</Text><TextInput style={[s.input, s.plateInput]} keyboardType="number-pad" placeholder="6-digit OTP" value={otpCode} onChangeText={value => dispatch(otpChanged(value))} maxLength={6} /><Button title={busy ? 'Verifying...' : 'Verify and continue'} disabled={busy || otpCode.length !== 6} onPress={verifyOtp} /><Text style={s.policyLink} onPress={() => dispatch(numberReset())}>Change number</Text></>}
     </>}
     {screen === 'bookings' && <><Text style={s.appTitle}>My bookings</Text><Text style={s.appSub}>Show the start code to your washer when they arrive.</Text>{history.map(item => <BookingCard key={item.id} item={item} onOpen={openBooking} />)}{!history.length && !busy ? <Text style={s.hint}>No bookings yet.</Text> : null}<Button title="Book a new wash" onPress={() => setScreen('location')} /><Button title="Refresh" secondary disabled={busy} onPress={loadHistory} /></>}
-    {screen === 'location' && <View style={s.accountRow}><Text style={s.policyLink} onPress={loadHistory}>My bookings</Text><Text style={s.policyLink} onPress={signOut}>Sign out</Text></View>}
+    {screen === 'location' && <View style={s.accountRow}><Text style={s.policyLink} onPress={loadHistory}>My bookings</Text><Text style={s.policyLink} onPress={signOut}>Sign out</Text><Text style={[s.policyLink, s.dangerLink]} onPress={confirmDeleteAccount}>Delete account</Text></View>}
     {screen === 'location' && <><Text style={s.appTitle}>Where should we come?</Text><Text style={s.appSub}>Your location is only used to guide your washer after booking.</Text><TextInput style={s.input} keyboardType="number-pad" value={pincode} onChangeText={value => dispatch(pincodeChanged(value))} maxLength={6} placeholder="Pincode" /><TextInput style={[s.input, s.address]} multiline placeholder="Full parking address" value={address} onChangeText={value => dispatch(addressChanged(value))} maxLength={500} /><Button title="Check availability" disabled={busy || pincode.length !== 6 || address.trim().length < 8} onPress={checkArea} /></>}
     {screen === 'wash' && <>
       <Text style={s.appTitle}>{area}</Text>
@@ -381,7 +393,7 @@ function Main() {
 
 const s = StyleSheet.create({
   orText: { textAlign: 'center', color: '#64748b', fontSize: 13 }, removeButton: { borderWidth: 1, borderColor: '#f1b8b2', backgroundColor: '#fff', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12 }, removeText: { color: '#b42318', fontWeight: '800' },
-  policyLink: { color: '#176ef5', fontWeight: '700' }, accountRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
+  policyLink: { color: '#176ef5', fontWeight: '700' }, accountRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, marginTop: 4 }, dangerLink: { color: '#c62828' },
   statusPill: { fontSize: 11, fontWeight: '800', paddingVertical: 4, paddingHorizontal: 9, borderRadius: 100, overflow: 'hidden' }, pillOk: { backgroundColor: '#e1f8ef', color: '#087a5d' }, pillWarn: { backgroundColor: '#fff0cf', color: '#966600' },
   fieldGroup: { gap: 10, marginTop: 4 }, plateInput: { letterSpacing: 1.2 }, hint: { color: '#64748b', fontSize: 12, lineHeight: 18 },
   welcomeSafe: { flex: 1, backgroundColor: '#132c83' }, welcome: { flex: 1, overflow: 'hidden' }, bubble: { position: 'absolute', borderWidth: 1.5, borderColor: '#88c9ff90', backgroundColor: '#5aaaff32' }, hero: { flex: 1, paddingHorizontal: 25, paddingTop: 24 }, brandLine: { flexDirection: 'row', alignItems: 'center', gap: 11 }, brandIcon: { width: 47, height: 47, borderRadius: 14, backgroundColor: '#1d68fb', justifyContent: 'center', alignItems: 'center' }, brandDrop: { color: '#fff', fontSize: 28, fontWeight: '900' }, brand: { fontSize: 26, fontWeight: '800', color: '#fff', letterSpacing: -1 }, heroTitle: { fontSize: 42, lineHeight: 43, fontWeight: '800', letterSpacing: -2, color: '#fff', marginTop: 46 }, heroText: { fontSize: 18, lineHeight: 27, color: '#f1f7ff', marginTop: 18 }, foamCar: { position: 'absolute', width: 150, height: 88, bottom: -21, left: '47%' }, foam: { position: 'absolute', backgroundColor: '#fff', borderWidth: 1, borderColor: '#dfe5ea', borderRadius: 100, shadowColor: '#0d337c', shadowOpacity: .16, shadowRadius: 4, elevation: 2 }, carRoof: { position: 'absolute', left: 38, bottom: -14, width: 77, height: 42, backgroundColor: '#25364a', borderTopLeftRadius: 35, borderTopRightRadius: 35 }, carBody: { position: 'absolute', left: 16, bottom: -35, width: 123, height: 36, backgroundColor: '#24354b', borderRadius: 10 }, wheelLeft: { position: 'absolute', left: 30, bottom: -43, width: 24, height: 24, borderRadius: 12, backgroundColor: '#101c2e' }, wheelRight: { position: 'absolute', right: 14, bottom: -43, width: 24, height: 24, borderRadius: 12, backgroundColor: '#101c2e' }, roleSheet: { backgroundColor: '#fff', padding: 25, paddingTop: 27, borderTopLeftRadius: 40, borderTopRightRadius: 40, gap: 12 }, continue: { fontSize: 14, fontWeight: '800', letterSpacing: 1.3, color: '#65738c', marginBottom: 5 }, roleCard: { minHeight: 88, borderWidth: 1, borderColor: '#dee6f1', borderRadius: 23, padding: 16, flexDirection: 'row', alignItems: 'center' }, roleIcon: { width: 54, height: 54, borderRadius: 17, justifyContent: 'center', alignItems: 'center' }, roleEmoji: { color: '#fff', fontWeight: '800', fontSize: 12 }, roleCopy: { marginLeft: 17, flex: 1 }, roleTitle: { fontSize: 19, fontWeight: '800', color: '#17223b' }, roleSubtitle: { fontSize: 16, color: '#6c7b94', marginTop: 4 }, chevron: { fontSize: 23, color: '#5e6e86', fontWeight: '600' }, links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 20, rowGap: 5, marginTop: 7 }, delivery: { color: '#64748b', textDecorationLine: 'underline', alignSelf: 'center', fontSize: 15 },

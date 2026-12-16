@@ -2,6 +2,7 @@ import { db } from '../config/db.js';
 import { admin, firebaseConfigured } from '../config/firebase.js';
 import { adminEmails, tokenFor } from '../middleware/auth.js';
 import { normalizePhone } from '../utils/washer.js';
+import { deleteCustomerAccount, deleteStaffAccount } from '../services/accountDeletion.js';
 
 const forbidden = message => Object.assign(new Error(message), { status: 403 });
 const INVALID_SIGN_IN = 'Your sign-in has expired or is invalid. Please sign in again.';
@@ -97,4 +98,16 @@ export async function firebaseLogin(req, res, next) {
 export async function verifyPhoneToken(req, res, next) {
   req.body = { ...req.body, app_role: 'customer' };
   return firebaseLogin(req, res, next);
+}
+
+/** DELETE /api/auth/account: the signed-in customer or washer deletes their own account. */
+export async function deleteAccount(req, res, next) {
+  try {
+    const { role, id } = req.user;
+    const result = role === 'staff' ? await deleteStaffAccount(id) : await deleteCustomerAccount(id);
+    res.json({ deleted: true, already_deleted: !result.deleted });
+  } catch (error) {
+    if (error?.code === 'ACCOUNT_DELETE_BLOCKED') return res.status(409).json({ error: error.message, code: error.code });
+    next(error);
+  }
 }

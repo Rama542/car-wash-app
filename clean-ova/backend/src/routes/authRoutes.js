@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { firebaseLogin, verifyPhoneToken } from '../controllers/authController.js';
+import { deleteAccount, firebaseLogin, verifyPhoneToken } from '../controllers/authController.js';
+import { requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
 const r = Router();
@@ -10,5 +11,7 @@ const schema = z.object({ firebase_id_token: firebaseIdToken, app_role: z.enum([
 
 r.post('/firebase', validate(schema), firebaseLogin);
 r.post('/verify-phone-token', validate(z.object({ firebase_id_token: firebaseIdToken, fcm_token: fcmToken })), verifyPhoneToken);
+// Deleting your own account needs your current session; the owner account cannot be deleted here.
+r.delete('/account', requireAuth('customer', 'staff'), deleteAccount);
 
 export default r;

@@ -5,7 +5,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY src ./src
-COPY scripts/migrate.mjs ./scripts/migrate.mjs
+COPY scripts/migrate.mjs scripts/delete-account.mjs ./scripts/
 COPY database ./database
 RUN mkdir -p uploads && chown -R node:node /app
 USER node

@@ -71,7 +71,7 @@ async function accountAllowed(payload) {
     const [[row]] = await db.execute('SELECT status,approval_status FROM staff WHERE id=?', [payload.id]);
     allowed = Boolean(row && row.status === 'active' && row.approval_status === 'approved');
   } else {
-    const [[row]] = await db.execute('SELECT id FROM users WHERE id=?', [payload.id]);
+    const [[row]] = await db.execute('SELECT id FROM users WHERE id=? AND deleted_at IS NULL', [payload.id]);
     allowed = Boolean(row);
   }
   if (accountCache.size >= CACHE_MAX) accountCache.delete(accountCache.keys().next().value);

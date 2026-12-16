@@ -123,3 +123,13 @@ test('a wrong start code shows the server message', async () => {
   const error = await call(store, 'verifyStartOtp', { bookingId: 1, otp: '0000' }).catch(e => e);
   assert.equal(errorMessage(error), 'Incorrect OTP. 2 attempts left.');
 });
+
+test('deleting the partner account sends an authenticated DELETE /auth/account', async () => {
+  const calls = fakeNetwork(() => ({ data: { deleted: true } }));
+  const store = makeStore();
+  store.dispatch(signedIn({ token: 'jwt-9', profile: { name: 'Ravi' } }));
+  await call(store, 'deleteAccount');
+  assert.equal(calls[0].method, 'delete');
+  assert.equal(calls[0].url, '/auth/account');
+  assert.equal(calls[0].headers.Authorization, 'Bearer jwt-9');
+});

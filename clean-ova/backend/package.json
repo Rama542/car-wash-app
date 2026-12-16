@@ -7,7 +7,8 @@
     "start": "node src/server.js",
     "lint": "node check.mjs",
     "test": "node --test --test-force-exit",
-    "migrate": "node scripts/migrate.mjs"
+    "migrate": "node scripts/migrate.mjs",
+    "delete-account": "node scripts/delete-account.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.700.0",

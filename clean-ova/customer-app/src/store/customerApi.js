@@ -35,6 +35,7 @@ export const customerApi = createApi({
       invalidatesTags: ['History']
     }),
     verifyPayment: build.mutation({ query: paymentId => ({ url: `/payments/${id(paymentId)}/verify`, method: 'post' }), invalidatesTags: ['History'] }),
+    deleteAccount: build.mutation({ query: () => ({ url: '/auth/account', method: 'delete' }) }),
     launchPayment: build.mutation({ query: ({ paymentId, appHint }) => ({ url: `/payments/${id(paymentId)}/launch`, method: 'post', data: { app_hint: appHint } }) })
   })
 });

@@ -78,6 +78,17 @@ function Main() {
     dispatch(signedOut()); dispatch(staffApi.util.resetApiState());
     await Promise.allSettled([clearToken(TOKEN_KEY), AsyncStorage.removeItem(PROFILE_KEY), auth.signOut()]);
   };
+  // Play Store and App Store rule: washers can delete their account inside the app.
+  const removeAccount = once(async () => {
+    await call('deleteAccount');
+    await signOut();
+    Alert.alert('Clean Ova Partner', 'Your partner account and personal details have been deleted. Records of past jobs are kept without your name or phone number.');
+  });
+  const confirmDeleteAccount = () => Alert.alert(
+    'Delete your partner account?',
+    'This removes your name, phone number, email and location. It cannot be undone. Jobs still assigned to you must be reassigned by the owner first.',
+    [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete account', style: 'destructive', onPress: removeAccount }]
+  );
   // Any 401 on an authenticated call means the session is gone: sign out once and say so.
   const signOutRef = useRef(signOut);
   signOutRef.current = signOut;
@@ -347,6 +358,7 @@ function Main() {
   return <SafeAreaView style={s.full}><View style={s.page}>
     <View style={s.jobTop}><Text style={s.logo}>Clean Ova Partner</Text><B secondary title="Sign out" onPress={() => { signOut().catch(() => {}); }} /></View>
     {profile?.name ? <Text style={s.note}>{profile.name}{profile.area ? ` · ${profile.area}` : ''}</Text> : null}
+    <Text style={s.deleteLink} onPress={confirmDeleteAccount}>Delete account</Text>
     <View style={s.tabs}>{['upcoming', 'in_progress', 'completed'].map(item => <Pressable key={item} onPress={() => load(item)}><Text style={[s.tab, tab === item && { color: C }]}>{item}</Text></Pressable>)}</View>
     <FlatList data={jobs} keyExtractor={item => String(item.id)} renderItem={({ item }) => <Pressable style={s.job} onPress={() => openJob(item)}>
       <View style={s.jobTop}><Text style={s.jobCode}>{item.booking_code} · {item.time_slot}</Text><Text style={s.locationDot}>●</Text></View>
@@ -369,7 +381,7 @@ const s = StyleSheet.create({
   errorText: { color: '#b42318', lineHeight: 18 },
   full: { flex: 1, backgroundColor: '#f6fbf9' }, page: { flexGrow: 1, padding: 22, gap: 16, backgroundColor: '#f6fbf9' },
   logo: { fontSize: 25, fontWeight: '800', color: C }, title: { fontSize: 27, fontWeight: '700', color: '#14213c' },
-  customer: { fontSize: 18, fontWeight: '700' }, address: { color: '#64748b', lineHeight: 21 }, note: { color: '#64748b', lineHeight: 19 },
+  customer: { fontSize: 18, fontWeight: '700' }, address: { color: '#64748b', lineHeight: 21 }, note: { color: '#64748b', lineHeight: 19 }, deleteLink: { color: '#c62828', fontWeight: '700', marginTop: 6 },
   message: { color: '#1676ff', lineHeight: 19 }, in: { padding: 15, backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#dce5e2' },
   b: { backgroundColor: C, borderRadius: 10, padding: 16, alignItems: 'center' }, bt: { color: 'white', fontWeight: '700' },
   secondary: { backgroundColor: '#fff', borderWidth: 1, borderColor: C }, secondaryText: { color: C },

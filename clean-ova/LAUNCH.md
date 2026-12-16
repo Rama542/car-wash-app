@@ -163,7 +163,8 @@ cd clean-ova/staff-app    && eas build --platform android --profile production
 - Upload each `.aab` to **Internal testing** first, and install it on your phone from the Play link.
 - Fill in Store listing, Privacy policy URL, App access (test number from section 5), Ads: No,
   Content rating, Target audience 18+, Data safety (phone number, name, approximate and precise
-  location, photos in the partner app, payment info handled by Razorpay), and the Account deletion URL.
+  location, photos in the partner app, payment info handled by Razorpay), and the Account deletion URL:
+  `https://admin.cleanova.in/delete-account.html` (served by the dashboard on Vercel).
 - The partner app uses background location, so fill in the location permission declaration with a
   short screen recording.
 - New **personal** accounts must run a closed test with 12+ testers for 14 days before Production.
@@ -177,7 +178,7 @@ eas submit --platform ios
 ```
 - Apple Developer Program enrolment takes 1–2 days (an Organisation needs D-U-N-S).
 - In App Store Connect: privacy nutrition labels, demo account (the test phone number), and
-  in-app account deletion (Apple requires it in the app itself).
+  in-app account deletion (already built: the "Delete account" link in both apps).
 - Because the app offers Google sign-in, Apple requires **Sign in with Apple** too, unless phone
   OTP is the main method. Keep phone OTP as the main option, or add Apple sign-in before you submit.
 - Add the iOS app in Firebase (bundle id from `app.json`) for phone sign-in on iPhone.
@@ -188,11 +189,23 @@ eas submit --platform ios
 - [ ] A real booking paid with Razorpay **test** mode shows as Paid in the dashboard
 - [ ] The washer enters the start code, uploads photos, and completes the job
 - [ ] Policy page is live (contact, pricing, terms, privacy, refunds, service delivery)
-- [ ] Account deletion works (**still to be built**, and Google Play requires it)
+- [ ] Account deletion works: delete a test account in each app, then sign in again with the same number (it starts a fresh account)
+- [ ] `admin-web/public/delete-account.html` shows your real support email (it says `support@cleanova.in` now)
 - [ ] Switch Razorpay to live keys, then do one real ₹1 test and refund it
 - [ ] Database backups are on (daily) at the MySQL provider
 
-## 9. Capacity and scaling
+## 9. Account deletion (how it works)
+
+- **In the apps:** a "Delete account" link (customer: first screen after sign-in; partner: jobs screen) asks for confirmation, then calls `DELETE /api/auth/account`.
+- **What is removed:** name, phone, email, Firebase sign-in, push token, addresses, map points, car model and plate, start codes, job photos (from R2 or disk), the payer details inside Razorpay callbacks, and for washers the phone claim, location and Firestore records.
+- **What is kept, with no personal details:** booking codes, dates, services, amounts and payment references, which tax law requires.
+- **When it's refused:** while a paid wash is still due, or a payment is in progress. Washers are refused while jobs are assigned to them. The app shows the reason.
+- **Signing up again:** the same phone number can sign up again afterwards as a new account.
+- **Requests by email** (`delete-account.html`): after checking the number belongs to the person (call or SMS them), run it from Render → Shell:
+  `npm run delete-account -- --phone +919876543210` (add `--partner` for a washer).
+- **Database:** the deletion needs migration `012_account_deletion.sql`, which runs by itself on deploy.
+
+## 9b. Capacity and scaling
 
 Measured on this PC (one API process, local MySQL, every customer doing the full booking at the
 same moment: sign in → price → slot → pay → webhook → history):
@@ -249,7 +262,7 @@ the emulator terminal. This switch is ignored in store builds.
 |---|---|
 | 17 Dec | Play Console account; start the closed test (if personal account). Apple enrolment. Razorpay signup. Buy domain. |
 | 18 Dec | MySQL database + Render deploy + Vercel deploy. Firebase: Blaze, Firestore, test number. |
-| 19 Dec | Policy page live. Account deletion built. EAS production builds → Internal testing. |
+| 19 Dec | Policy page live. EAS production builds → Internal testing. |
 | 20–27 Dec | Testers use the app with Razorpay test mode; fix what they find. Razorpay KYC. |
 | 28 Dec | Switch to Razorpay live keys; ₹1 real payment + refund. |
 | 31 Dec | Closed test reaches 14 days only if started by 17 Dec: apply for Production, then release. |

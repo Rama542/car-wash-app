@@ -202,3 +202,14 @@ test('an HTML page instead of JSON is reported as a bad response', async () => {
   assert.equal(error.code, 'ERR_BAD_RESPONSE');
   assert.match(errorMessage(error), /unexpected response/i);
 });
+
+test('deleting the account sends DELETE /auth/account and passes a refusal message through', async () => {
+  const calls = fakeNetwork(() => ({ data: { deleted: true } }));
+  const store = makeStore();
+  assert.deepEqual(await call(store, 'deleteAccount'), { deleted: true });
+  assert.equal(calls[0].method, 'delete');
+  assert.equal(calls[0].url, '/auth/account');
+  fakeNetwork(() => ({ status: 409, data: { error: 'You have a paid wash (BK-1) that is not finished yet.' } }));
+  const error = await call(store, 'deleteAccount').catch(caught => caught);
+  assert.match(errorMessage(error), /paid wash/);
+});

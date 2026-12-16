@@ -31,6 +31,7 @@ export const staffApi = createApi({
       query: bookingId => ({ url: '/staff/complete-job', method: 'post', data: { booking_id: bookingId, staff_remarks: 'Completed via partner app' } }),
       invalidatesTags: ['Jobs']
     }),
+    deleteAccount: build.mutation({ query: () => ({ url: '/auth/account', method: 'delete' }) }),
     postLocation: build.mutation({ query: point => ({ url: '/staff/location', method: 'post', data: point }) })
   })
 });
