@@ -5,6 +5,7 @@ const initialState = {
   // where
   pincode: '560067',
   address: '',
+  contactPhone: '', // 10 digits; the washer calls this number on arrival
   area: null,
   position: null, // { latitude, longitude } when the customer allows location
   // what
@@ -39,6 +40,7 @@ const bookingSlice = createSlice({
   reducers: {
     pincodeChanged: (state, { payload }) => change(state, 'pincode', String(payload).replace(/\D/g, '').slice(0, 6)),
     addressChanged: (state, { payload }) => change(state, 'address', String(payload)),
+    contactPhoneChanged: (state, { payload }) => change(state, 'contactPhone', String(payload).replace(/\D/g, '').slice(0, 10)),
     areaFound: (state, { payload }) => { state.area = payload ?? null; },
     positionFound: (state, { payload }) => { state.position = payload; },
     carChosen: (state, { payload }) => { change(state, 'car', payload); change(state, 'carModel', ''); change(state, 'otherModel', ''); state.carError = ''; },
@@ -72,7 +74,7 @@ const bookingSlice = createSlice({
 });
 
 export const {
-  pincodeChanged, addressChanged, areaFound, positionFound, carChosen, carModelChosen, otherModelChanged, plateChanged, carErrorSet,
+  pincodeChanged, addressChanged, contactPhoneChanged, areaFound, positionFound, carChosen, carModelChosen, otherModelChanged, plateChanged, carErrorSet,
   serviceChosen, dateChosen, slotChosen, slotCleared, slotErrorSet, slotCheckChanged,
   couponCodeChanged, couponCodeCleared, couponNoteSet, billRequested, billLoaded, billReset, idempotencyKeySet
 } = bookingSlice.actions;

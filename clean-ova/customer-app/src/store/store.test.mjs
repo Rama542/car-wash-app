@@ -37,7 +37,7 @@ const pricedStore = () => {
 };
 
 test('changing any booking detail drops the priced bill, coupon and payment key', () => {
-  for (const action of [booking.dateChosen('2027-01-02'), booking.plateChanged('KA03MN4521'), booking.serviceChosen('deep'), booking.slotChosen('10:00'), booking.pincodeChanged('560001'), booking.addressChanged('New address 12'), booking.carChosen('suv'), booking.carModelChosen('Creta'), booking.otherModelChanged('X')]) {
+  for (const action of [booking.contactPhoneChanged('9876543210'), booking.dateChosen('2027-01-02'), booking.plateChanged('KA03MN4521'), booking.serviceChosen('deep'), booking.slotChosen('10:00'), booking.pincodeChanged('560001'), booking.addressChanged('New address 12'), booking.carChosen('suv'), booking.carModelChosen('Creta'), booking.otherModelChanged('X')]) {
     const store = pricedStore();
     store.dispatch(action);
     const state = store.getState().booking;
@@ -212,4 +212,12 @@ test('deleting the account sends DELETE /auth/account and passes a refusal messa
   fakeNetwork(() => ({ status: 409, data: { error: 'You have a paid wash (BK-1) that is not finished yet.' } }));
   const error = await call(store, 'deleteAccount').catch(caught => caught);
   assert.match(errorMessage(error), /paid wash/);
+});
+
+test('the contact number keeps digits only, at most 10', () => {
+  const store = makeStore();
+  store.dispatch(booking.contactPhoneChanged('+91 98765-43210 99'));
+  assert.equal(store.getState().booking.contactPhone, '9198765432');
+  store.dispatch(booking.contactPhoneChanged('98765 43210'));
+  assert.equal(store.getState().booking.contactPhone, '9876543210');
 });

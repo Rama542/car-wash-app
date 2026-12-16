@@ -50,6 +50,8 @@ const bookingInput = z.object({
   service_type: service,
   pincode: z.string().regex(/^\d{6}$/),
   address: z.string().min(8).max(1000),
+  // Number the washer calls on arrival (customers sign in with Google, so it is not known from sign-in).
+  contact_phone: z.string().trim().regex(/^(\+91)?[6-9]\d{9}$/, 'Enter a valid 10-digit mobile number.').optional(),
   latitude: z.coerce.number().min(-90).max(90).optional(),
   longitude: z.coerce.number().min(-180).max(180).optional(),
   booking_date: z.string().date(),

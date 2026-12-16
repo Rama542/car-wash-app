@@ -7,7 +7,7 @@ import { releaseWasherInFirestore } from './washerRegistry.js';
 /*
  * Account deletion, as Google Play and the App Store require.
  *
- * Removed: name, phone, email, sign-in links, push token, addresses, map
+ * Removed: name, phone, email, sign-in links, push token, addresses, contact numbers, map
  * locations, number plates, job photos, and the Firebase sign-in account.
  * Kept, with no personal details: amounts, dates and booking codes of past
  * bookings and payments, which Indian tax law requires the business to keep.
@@ -63,7 +63,7 @@ export async function deleteCustomerAccount(userId) {
     await connection.execute(
       "UPDATE bookings SET booking_state='cancelled', job_status='cancelled', payment_hold_until=NULL WHERE user_id=? AND booking_state='reserved'", [userId]);
     await connection.execute(
-      `UPDATE bookings SET address=?, customer_lat=NULL, customer_lng=NULL, registration_plate=NULL, car_model=NULL,
+      `UPDATE bookings SET address=?, contact_phone=NULL, customer_lat=NULL, customer_lng=NULL, registration_plate=NULL, car_model=NULL,
               start_otp=NULL, before_photos=NULL, after_photos=NULL, staff_remarks=NULL WHERE user_id=?`, [REMOVED_ADDRESS, userId]);
     // Provider callbacks can carry the payer's phone or email: keep only that they happened.
     await connection.execute(

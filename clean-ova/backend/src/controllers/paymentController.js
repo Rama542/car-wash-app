@@ -201,11 +201,12 @@ export async function createPayment(req, res, next) {
     const merchantTransactionId = paymentRef;
     const interval = bookingInterval(req.body);
     const [bookingInsert] = await connection.execute(
-      `INSERT INTO bookings(booking_code,user_id,car_type,car_model,registration_plate,service_type,pincode,address,customer_lat,customer_lng,booking_date,time_slot,starts_at,ends_at,total_amount,payment_status,booking_state,payment_hold_until,job_status,start_otp)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending','reserved',?,'assigned',?)`,
+      `INSERT INTO bookings(booking_code,user_id,car_type,car_model,registration_plate,service_type,pincode,address,contact_phone,customer_lat,customer_lng,booking_date,time_slot,starts_at,ends_at,total_amount,payment_status,booking_state,payment_hold_until,job_status,start_otp)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending','reserved',?,'assigned',?)`,
       [
         bookingCode, req.user.id, req.body.car_type, req.body.car_model, vehicle.plate,
         req.body.service_type, req.body.pincode, req.body.address,
+        req.body.contact_phone ? `+91${req.body.contact_phone.slice(-10)}` : null,
         req.body.latitude ?? null, req.body.longitude ?? null, req.body.booking_date, req.body.time_slot,
         interval.start, interval.end, quote.totals.payableAmountPaise / 100, expiresAt, otp()
       ]
@@ -409,7 +410,7 @@ export async function adminPayments(req, res, next) {
     const status = typeof req.query.status === 'string' ? req.query.status.slice(0, 32) : '';
     const search = typeof req.query.query === 'string' ? req.query.query.slice(0, 64).replace(/[\\%_]/g, '\\$&') : '';
     if (status) { where.push('p.payment_status=?'); params.push(status); }
-    if (search) { where.push('(p.payment_reference LIKE ? OR b.booking_code LIKE ? OR u.phone LIKE ?)'); params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
+    if (search) { where.push('(p.payment_reference LIKE ? OR b.booking_code LIKE ? OR COALESCE(b.contact_phone,u.phone) LIKE ?)'); params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
     const [rows] = await db.execute(
       `${PAYMENT_HISTORY_SELECT} WHERE ${where.join(' AND ')} ORDER BY p.created_at DESC LIMIT 250`,
       params
@@ -478,7 +479,7 @@ export async function exportAdminPayments(req, res, next) {
   try {
     const [rows] = await db.execute(`
       SELECT p.payment_reference,p.merchant_transaction_id,p.provider,p.payment_status,p.provider_status,p.amount_in_paise,p.bank_charge_paise,
-             p.currency,p.created_at,p.verified_at,b.booking_code,u.name,u.phone
+             p.currency,p.created_at,p.verified_at,b.booking_code,u.name,COALESCE(b.contact_phone,u.phone) AS phone
       FROM payments p JOIN bookings b ON b.id=p.booking_id JOIN users u ON u.id=p.user_id
       ORDER BY p.created_at DESC LIMIT 5000
     `);

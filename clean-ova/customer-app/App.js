@@ -3,15 +3,14 @@ import { Provider, useDispatch, useSelector, useStore } from 'react-redux';
 import { ActivityIndicator, Alert, AppState, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
-import { GoogleAuthProvider, PhoneAuthProvider, signInWithCredential } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import FirebaseRecaptchaVerifierModal from './src/components/FirebaseRecaptchaVerifierModal';
 import * as Location from 'expo-location';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import QRCode from 'react-native-qrcode-svg';
-import { app, auth, describeFirebaseError, AUTH_EMULATOR, emulatorVerifier } from './src/services/firebase';
+import { auth, describeFirebaseError } from './src/services/firebase';
 import { errorMessage, onUnauthorized, setToken } from './src/services/api';
 import { clearToken, loadToken, saveToken } from './src/services/session';
 import { formatPlate, mapsUrl, modelOptions, OTHER_MODEL, resolvedModel, validCarModel } from './src/utils/carDetails';
@@ -19,17 +18,17 @@ import { bookingDays, dayLabel, slotsFor } from './src/utils/schedule';
 import { store } from './src/store';
 import { badResponse, customerApi, useGetPaymentHistoryQuery, useGetPricingQuery } from './src/store/customerApi';
 import { bookingOpened, goHome, paymentUpdated, restartPayment, sessionEnded, signedOut } from './src/store/actions';
-import { numberReset, otpChanged, otpSent, phoneChanged, signedIn } from './src/store/sessionSlice';
+import { signedIn } from './src/store/sessionSlice';
 import { busyChanged, screenChanged } from './src/store/uiSlice';
 import { paymentMethodChosen, paymentStarted } from './src/store/checkoutSlice';
 import {
-  addressChanged, areaFound, billLoaded, billRequested, billReset, carChosen, carErrorSet, carModelChosen, couponCodeChanged, couponCodeCleared,
+  addressChanged, contactPhoneChanged, areaFound, billLoaded, billRequested, billReset, carChosen, carErrorSet, carModelChosen, couponCodeChanged, couponCodeCleared,
   couponNoteSet, idempotencyKeySet, otherModelChanged, pincodeChanged, plateChanged, positionFound, serviceChosen, dateChosen, slotCheckChanged, slotChosen,
   slotCleared, slotErrorSet
 } from './src/store/bookingSlice';
 
 // Expo Go does not contain the native Google Sign-In module; importing it there crashes the app.
-// Load it only in a real build (EAS / dev client). Mobile OTP sign-in works everywhere.
+// Load it only in a real build (EAS / dev client); Expo Go shows how to get the installed app instead.
 const GoogleSignin = (() => {
   if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return null;
   try {
@@ -103,7 +102,6 @@ function Main() {
   const store = useStore();
   // Async handlers read the latest state from here after an await; the render's values may be old by then.
   const fresh = () => store.getState();
-  const recaptcha = useRef(null);
   const slotCheckId = useRef(0);
   const appState = useRef(AppState.currentState);
   // Blocks a second tap while a network action is running (state updates are too slow for fast double taps).
@@ -114,8 +112,8 @@ function Main() {
     try { return await action(...args); } catch (error) { fail(error); } finally { inFlight.current = false; }
   };
   const { screen, busy } = useSelector(state => state.ui);
-  const { signedIn, phone, otpCode, verificationId } = useSelector(state => state.session);
-  const { pincode, address, area, car, carModel, otherModel, plate, carError, service, date: bookingDate, slot, slotError, checkingSlot, couponCode, couponNote, appliedCoupon, bill } = useSelector(state => state.booking);
+  const { signedIn } = useSelector(state => state.session);
+  const { pincode, address, contactPhone, area, car, carModel, otherModel, plate, carError, service, date: bookingDate, slot, slotError, checkingSlot, couponCode, couponNote, appliedCoupon, bill } = useSelector(state => state.booking);
   const { payment, paymentMethod } = useSelector(state => state.checkout);
   const { data: prices = [] } = useGetPricingQuery(undefined, { skip: screen !== 'wash' });
   const { data: history = [] } = useGetPaymentHistoryQuery(undefined, { skip: screen !== 'bookings' || !signedIn });
@@ -166,7 +164,7 @@ function Main() {
   };
   const bookingInput = () => {
     const position = fresh().booking.position;
-    return { car_type: car, car_model: model, registration_plate: formatPlate(plate), service_type: service, pincode, address: address.trim(), latitude: position?.latitude, longitude: position?.longitude, booking_date: date, time_slot: slot || undefined, ...(appliedCoupon ? { coupon_code: appliedCoupon } : {}) };
+    return { car_type: car, car_model: model, registration_plate: formatPlate(plate), service_type: service, pincode, address: address.trim(), contact_phone: contactPhone, latitude: position?.latitude, longitude: position?.longitude, booking_date: date, time_slot: slot || undefined, ...(appliedCoupon ? { coupon_code: appliedCoupon } : {}) };
   };
   const captureCustomerLocation = async () => { try { const permission = await Location.requestForegroundPermissionsAsync(); if (permission.status !== 'granted') return; const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }); dispatch(positionFound({ latitude: current.coords.latitude, longitude: current.coords.longitude })); } catch {} };
   const checkVehicleSlot = async selectedSlot => {
@@ -227,7 +225,7 @@ function Main() {
     setScreen('location');
   };
   const signInWithGoogle = once(async () => {
-    if (!GoogleSignin) return Alert.alert(BRAND, 'Google sign-in works in the installed app. In Expo Go, sign in with your mobile number.');
+    if (!GoogleSignin) return Alert.alert(BRAND, 'Google sign-in needs the installed Clean Ova app. Expo Go cannot show the Google account picker.');
     try {
       setBusy(true);
       await GoogleSignin.hasPlayServices();
@@ -235,19 +233,6 @@ function Main() {
       if (response?.type === 'cancelled' || !response?.data?.idToken) return;
       await finishSignIn(GoogleAuthProvider.credential(response.data.idToken));
     } catch (error) { if (!/cancel/i.test(String(error?.code || error?.message))) fail(error); } finally { setBusy(false); }
-  });
-  const sendOtp = once(async () => {
-    const digits = phone.replace(/\D/g, '');
-    if (!/^[6-9]\d{9}$/.test(digits)) return Alert.alert(BRAND, 'Enter a valid 10-digit Indian mobile number.');
-    try {
-      setBusy(true);
-      dispatch(otpSent(await new PhoneAuthProvider(auth).verifyPhoneNumber(`+91${digits}`, AUTH_EMULATOR ? emulatorVerifier : recaptcha.current)));
-    } catch (error) { if (!/cancel/i.test(String(error?.message))) fail(error); } finally { setBusy(false); }
-  });
-  const verifyOtp = once(async () => {
-    if (!verificationId || !/^\d{6}$/.test(otpCode)) return Alert.alert(BRAND, 'Enter the 6-digit OTP sent to your phone.');
-    try { setBusy(true); await finishSignIn(PhoneAuthProvider.credential(verificationId, otpCode)); }
-    catch (error) { fail(error); } finally { setBusy(false); }
   });
   // The bill is always priced by the server; a coupon is only applied after the server accepts it.
   const loadBill = async code => {
@@ -329,18 +314,16 @@ function Main() {
   if (screen === 'welcome') return <Welcome onCustomer={() => setScreen(signedIn ? 'location' : 'login')} onPartner={() => Alert.alert('Partner app', `Open the ${BRAND} Partner React Native app to sign in and accept work.`)} />;
   const checkoutScreen = payment?.checkoutUrl ? <><Text style={s.appTitle}>Secure payment</Text><Text style={s.appSub}>Pay with UPI, card, netbanking or wallet on Razorpay's secure page. We confirm your booking only after Razorpay confirms the payment.</Text>{payment.mode === 'test' ? <View style={s.sandboxNotice}><Text style={s.sandboxTitle}>TEST MODE</Text><Text style={s.sandboxText}>No real money moves. Use Razorpay test UPI ID success@razorpay or a test card.</Text></View> : null}<PaymentSummary payment={payment} /><View style={s.pendingCard}><Text style={s.pendingTitle}>{busy ? 'Checking your payment...' : 'After paying, come back here'}</Text><Text style={s.pendingText}>We check automatically when you return. Do not pay twice; tap Check payment if the status has not changed.</Text><Button title="Check payment" secondary disabled={busy} onPress={verifyCurrentPayment} /></View></> : null;
   const paymentScreen = checkoutScreen || (payment ? <><Text style={s.appTitle}>Secure UPI payment</Text><Text style={s.appSub}>Pay directly to the verified Clean Ova merchant account. We confirm payment only after bank/provider verification.</Text>{payment.mode === 'sandbox' ? <View style={s.sandboxNotice}><Text style={s.sandboxTitle}>SANDBOX MODE</Text><Text style={s.sandboxText}>No real payment is confirmed from an app return. A signed sandbox webhook is required for testing.</Text></View> : null}<PaymentSummary payment={payment} /><Text style={s.sectionLabel}>PAYMENT METHOD</Text><PaymentMethod title="Pay with any UPI app" subtitle="Opens the UPI app chooser on this device" active={paymentMethod === 'intent'} onPress={() => setPaymentMethod('intent')} badge="Recommended" /><PaymentMethod title="Scan secure UPI QR" subtitle="Use Google Pay, PhonePe, Paytm, BHIM, or another UPI app" active={paymentMethod === 'qr'} onPress={() => setPaymentMethod('qr')} />{paymentMethod === 'qr' ? <View style={s.qrCard}><Text style={s.cardTitle}>Scan and pay {money(payment.amountInPaise)}</Text>{payment.qrPayload ? <View style={s.qrCanvas}><QRCode value={payment.qrPayload} size={205} color="#14213c" backgroundColor="#fff" /></View> : <Text style={s.errorText}>QR is not available for this payment.</Text>}<Text style={s.qrCaption}>Reference: {payment.paymentReference}</Text><Text style={s.qrCaption}>Do not edit the amount or merchant details in your UPI app.</Text></View> : null}<View style={s.pendingCard}><Text style={s.pendingTitle}>{busy ? 'Verifying your payment...' : 'After payment, return here'}</Text><Text style={s.pendingText}>Do not pay again. Tap Verify payment while we securely check the merchant transaction status.</Text><Button title="Verify payment" secondary disabled={busy} onPress={verifyCurrentPayment} /></View></> : null);
-  return <SafeAreaView style={s.appSafe}><StatusBar style="dark" /><FirebaseRecaptchaVerifierModal ref={recaptcha} firebaseConfig={app.options} /><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.appPage, screen === 'payment' && s.paymentPage]}><Pressable onPress={goHomeNow}><Text style={s.appBrand}>{'<'} {BRAND}</Text></Pressable>
+  return <SafeAreaView style={s.appSafe}><StatusBar style="dark" /><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.appPage, screen === 'payment' && s.paymentPage]}><Pressable onPress={goHomeNow}><Text style={s.appBrand}>{'<'} {BRAND}</Text></Pressable>
     {screen === 'login' && <>
       <Text style={s.appTitle}>Your car deserves a glow.</Text>
       <Text style={s.appSub}>Sign in to book a doorstep wash.</Text>
-      {GoogleSignin ? <><Button title={busy ? 'Signing in...' : 'Continue with Google'} disabled={busy} onPress={signInWithGoogle} /><Text style={s.orText}>or use your mobile number</Text></> : null}
-      {!verificationId
-        ? <><TextInput style={s.input} keyboardType="phone-pad" placeholder="10-digit mobile number" value={phone} onChangeText={value => dispatch(phoneChanged(value))} maxLength={10} /><Button title={busy ? 'Sending OTP...' : 'Get OTP'} secondary={Boolean(GoogleSignin)} disabled={busy || phone.length !== 10} onPress={sendOtp} /></>
-        : <><Text style={s.hint}>{`Enter the 6-digit code sent to +91 ${phone}`}</Text><TextInput style={[s.input, s.plateInput]} keyboardType="number-pad" placeholder="6-digit OTP" value={otpCode} onChangeText={value => dispatch(otpChanged(value))} maxLength={6} /><Button title={busy ? 'Verifying...' : 'Verify and continue'} disabled={busy || otpCode.length !== 6} onPress={verifyOtp} /><Text style={s.policyLink} onPress={() => dispatch(numberReset())}>Change number</Text></>}
+      <Button title={busy ? 'Signing in...' : 'Continue with Google'} disabled={busy} onPress={signInWithGoogle} />
+      <Text style={s.hint}>{GoogleSignin ? 'We use your Google account to keep your bookings safe. No password needed.' : 'Google sign-in works in the installed Clean Ova app, not in Expo Go.'}</Text>
     </>}
     {screen === 'bookings' && <><Text style={s.appTitle}>My bookings</Text><Text style={s.appSub}>Show the start code to your washer when they arrive.</Text>{history.map(item => <BookingCard key={item.id} item={item} onOpen={openBooking} />)}{!history.length && !busy ? <Text style={s.hint}>No bookings yet.</Text> : null}<Button title="Book a new wash" onPress={() => setScreen('location')} /><Button title="Refresh" secondary disabled={busy} onPress={loadHistory} /></>}
     {screen === 'location' && <View style={s.accountRow}><Text style={s.policyLink} onPress={loadHistory}>My bookings</Text><Text style={s.policyLink} onPress={signOut}>Sign out</Text><Text style={[s.policyLink, s.dangerLink]} onPress={confirmDeleteAccount}>Delete account</Text></View>}
-    {screen === 'location' && <><Text style={s.appTitle}>Where should we come?</Text><Text style={s.appSub}>Your location is only used to guide your washer after booking.</Text><TextInput style={s.input} keyboardType="number-pad" value={pincode} onChangeText={value => dispatch(pincodeChanged(value))} maxLength={6} placeholder="Pincode" /><TextInput style={[s.input, s.address]} multiline placeholder="Full parking address" value={address} onChangeText={value => dispatch(addressChanged(value))} maxLength={500} /><Button title="Check availability" disabled={busy || pincode.length !== 6 || address.trim().length < 8} onPress={checkArea} /></>}
+    {screen === 'location' && <><Text style={s.appTitle}>Where should we come?</Text><Text style={s.appSub}>Your location is only used to guide your washer after booking.</Text><TextInput style={s.input} keyboardType="number-pad" value={pincode} onChangeText={value => dispatch(pincodeChanged(value))} maxLength={6} placeholder="Pincode" /><TextInput style={[s.input, s.address]} multiline placeholder="Full parking address" value={address} onChangeText={value => dispatch(addressChanged(value))} maxLength={500} /><TextInput style={s.input} keyboardType="phone-pad" placeholder="Mobile number for the washer (10 digits)" value={contactPhone} onChangeText={value => dispatch(contactPhoneChanged(value))} maxLength={10} /><Button title="Check availability" disabled={busy || pincode.length !== 6 || address.trim().length < 8 || !/^[6-9]\d{9}$/.test(contactPhone)} onPress={checkArea} /></>}
     {screen === 'wash' && <>
       <Text style={s.appTitle}>{area}</Text>
       <Text style={s.appSub}>Select your car model, number plate and wash type.</Text>

@@ -136,7 +136,7 @@ async function journey(token, index) {
   const date = istDate(1 + (index % 7));
   const time_slot = ALL_SLOTS[index % ALL_SLOTS.length];
   const plate = `KA ${String(1 + (index % 50)).padStart(2, '0')} ${SERIES} ${String(1000 + index).slice(-4)}`;
-  const booking = { car_type: ['hatchback', 'sedan', 'suv'][index % 3], car_model: ['Maruti Suzuki Swift', 'Honda City', 'Hyundai Creta'][index % 3], registration_plate: plate, service_type: index % 2 ? 'deep' : 'normal', pincode: PINCODE, address: `${index} Load Test Road, Whitefield`, latitude: 12.99, longitude: 77.75, booking_date: date, time_slot };
+  const booking = { car_type: ['hatchback', 'sedan', 'suv'][index % 3], car_model: ['Maruti Suzuki Swift', 'Honda City', 'Hyundai Creta'][index % 3], registration_plate: plate, service_type: index % 2 ? 'deep' : 'normal', pincode: PINCODE, address: `${index} Load Test Road, Whitefield`, contact_phone: `9${String(700000000 + index).padStart(9, '0')}`, latitude: 12.99, longitude: 77.75, booking_date: date, time_slot };
   await request('get pricing', 'GET', '/get-pricing', { token });
   await request('check pincode', 'POST', '/check-pincode', { token, body: { pincode: PINCODE } });
   await request('check slot', 'POST', '/check-slot-availability', { token, body: { date, time_slot, pincode: PINCODE, registration_plate: plate } });
@@ -176,6 +176,8 @@ const [[{ overCapacity }]] = await db.query(`
 const [[{ paidNotConfirmed }]] = await db.query(`
   SELECT COUNT(*) AS paidNotConfirmed FROM payments p JOIN bookings b ON b.id = p.booking_id WHERE p.payment_status='SUCCESS' AND b.booking_state <> 'confirmed'`);
 const [[{ paid }]] = await db.query(`SELECT COUNT(*) AS paid FROM payments WHERE payment_status='SUCCESS'`);
+// Washers call the number the customer typed for each booking.
+const [[{ noContact }]] = await db.query(`SELECT COUNT(*) AS noContact FROM bookings b JOIN payments p ON p.booking_id=b.id WHERE b.address LIKE '% Load Test Road, Whitefield' AND p.created_at > NOW() - INTERVAL 10 MINUTE AND (b.contact_phone IS NULL OR b.contact_phone NOT LIKE '+91__________')`);
 await db.end();
 
 const byError = new Map();
@@ -186,6 +188,7 @@ console.log(`paid bookings in database:      ${paid}`);
 console.log(`vehicles double-booked:         ${doubleBooked}`);
 console.log(`slots over washer capacity:     ${overCapacity}`);
 console.log(`paid but booking not confirmed: ${paidNotConfirmed}`);
+console.log(`bookings without contact number: ${noContact}`);
 console.log(`failed requests:                ${failures.length}`);
 for (const [key, count] of byError) console.log(`  ${count} x ${key}`);
-process.exit(failures.length || doubleBooked || overCapacity || paidNotConfirmed ? 1 : 0);
+process.exit(failures.length || doubleBooked || overCapacity || paidNotConfirmed || noContact ? 1 : 0);

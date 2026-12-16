@@ -18,7 +18,7 @@ into Render's dashboard (or `backend/.env` on your own computer). App values tha
 | Owner dashboard (`admin-web`) | Vercel | `vercel.json` (repo root) | Free (Hobby) |
 | Car photos | Cloudflare R2 | – | Free up to 10 GB |
 | Customer app, Partner app | Google Play, App Store, built by EAS | `eas.json` in each app | Play $25 once, Apple $99/year |
-| Sign-in (phone OTP, Google) | Firebase project `car-wash-2401f` | – | Blaze plan, about ₹1 per SMS after the free tier |
+| Sign-in (customers: Google; partners: phone OTP) | Firebase project `car-wash-2401f` | – | Blaze plan, about ₹1 per partner SMS after the free tier |
 | Payments | Razorpay Payment Links | – | about 2% per payment |
 
 Render has no MySQL of its own, and its disk is wiped on every deploy. That is why the database
@@ -121,17 +121,18 @@ docker run --env-file .env -p 5000:5000 clean-ova-api
 
 ## 5. Firebase settings (must be done before store builds)
 
-- Upgrade to the **Blaze** plan (phone OTP needs it), and set a budget alert at ₹1,000.
+- Upgrade to the **Blaze** plan (the partner app's phone OTP needs it), and set a budget alert at ₹1,000.
 - Authentication → Sign-in method: enable **Phone** and **Google**.
 - Authentication → Settings → SMS region policy: allow **India** only.
 - Authentication → Phone → **Phone numbers for testing**: add `+91 99999 00001` with code `123456`.
-  Google's reviewers use it (Play Console → App access).
+  Google's reviewers use it for the **partner** app (Play Console → App access). The customer app
+  uses Google sign-in, so reviewers sign in with their own Google account.
 - **Firestore Database → Create database** (Mumbai `asia-south1`, production mode). The partner app's
   registration needs it. Then run `firebase deploy --only firestore:rules` from the repo root. The
   rules in `firestore.rules` block all direct app access, because only the API uses Firestore.
 - Project settings → your Android apps `com.clean.ova.customer` and `com.clean.ova.staff` → add the
   SHA-1 and SHA-256 from `eas credentials`. After the first Play upload, also add the ones from
-  Play Console → **App integrity → App signing**. Without them, phone OTP and Google sign-in fail
+  Play Console → **App integrity → App signing**. Without them, Google sign-in fails with DEVELOPER_ERROR, and phone OTP fails too,
   in store builds.
 
 ## 6. Owner dashboard on Vercel
@@ -179,8 +180,8 @@ eas submit --platform ios
 - Apple Developer Program enrolment takes 1–2 days (an Organisation needs D-U-N-S).
 - In App Store Connect: privacy nutrition labels, demo account (the test phone number), and
   in-app account deletion (already built: the "Delete account" link in both apps).
-- Because the app offers Google sign-in, Apple requires **Sign in with Apple** too, unless phone
-  OTP is the main method. Keep phone OTP as the main option, or add Apple sign-in before you submit.
+- The customer app signs in **only with Google**, so Apple requires **Sign in with Apple** as well
+  (App Store guideline 4.8). Add it before the iOS submission; Android is not affected.
 - Add the iOS app in Firebase (bundle id from `app.json`) for phone sign-in on iPhone.
 
 ## 8. Before you press "release": checklist
