@@ -1,7 +1,26 @@
 {
   "build": {
-    "development": { "developmentClient": true, "distribution": "internal", "environment": "development" },
-    "preview": { "distribution": "internal", "android": { "buildType": "apk" }, "environment": "preview" },
-    "production": { "autoIncrement": true, "android": { "buildType": "app-bundle" }, "environment": "production" }
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "environment": "development",
+      "channel": "development"
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "environment": "preview",
+      "channel": "preview"
+    },
+    "production": {
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "environment": "production",
+      "channel": "production"
+    }
   }
 }

@@ -12,10 +12,22 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#0e7a8c"
+      },
+      "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ],
+      "runtimeVersion": {
+        "policy": "appVersion"
       }
     },
     "ios": {
-      "bundleIdentifier": "com.clean.ova.customer"
+      "bundleIdentifier": "com.clean.ova.customer",
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "upi"
+        ]
+      }
     },
     "extra": {
       "eas": {
@@ -32,6 +44,9 @@
           "backgroundColor": "#0e7a8c"
         }
       ]
-    ]
+    ],
+    "updates": {
+      "url": "https://u.expo.dev/6107bae0-8934-40d7-99ab-09f8a802d9be"
+    }
   }
 }
