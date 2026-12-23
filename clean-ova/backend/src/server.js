@@ -57,7 +57,7 @@ app.get('/health', async (_, res) => {
 
 app.use('/api', dbGate.middleware);
 // Webhooks read the raw body to check the provider's HMAC, so they are mounted
-// before express.json() and before the per-IP limiters (Nginx still caps them).
+// before express.json() and before the per-IP limiters (Caddy still caps body size).
 app.use('/api', paymentWebhooks);
 app.use('/api', apiLimiter, writeLimiter);
 app.use(['/api/auth', '/api/staff/register'], authLimiter);
@@ -81,10 +81,10 @@ const server = app.listen(port, process.env.HOST || undefined, () => {
   if (process.send) process.send('ready'); // PM2 wait_ready
 });
 
-// Slow-client protection. Nginx buffers bodies in production; these bound direct connections.
+// Slow-client protection. Caddy fronts the API in production; these bound direct connections.
 server.headersTimeout = 20_000; // whole header block within 20 s
 server.requestTimeout = Number(process.env.REQUEST_TIMEOUT_MS) || 60_000; // whole request within 60 s
-server.keepAliveTimeout = 15_000; // longer than Nginx's upstream keepalive_timeout (10 s)
+server.keepAliveTimeout = 15_000; // longer than Caddy's upstream keepalive (10 s, deploy/Caddyfile)
 server.maxHeadersCount = 100;
 
 let shuttingDown = false;

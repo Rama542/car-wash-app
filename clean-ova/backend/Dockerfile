@@ -1,4 +1,4 @@
-# Clean Ova API. Built and run by Render (see render.yaml at the repo root).
+# Clean Ova API. Built and run by deploy/docker-compose.yml on the server.
 FROM node:22-alpine
 ENV NODE_ENV=production
 WORKDIR /app

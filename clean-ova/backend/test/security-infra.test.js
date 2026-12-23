@@ -144,7 +144,7 @@ test('rate-limit keys: IPv6 collapsed to /64, verified JWT keyed by account, for
 test('with trust proxy = 1, a spoofed X-Forwarded-For cannot dodge the limiter', async () => {
   const app = express();
   app.set('trust proxy', 1);
-  // Simulates Nginx: it overwrites X-Forwarded-For with the real address.
+  // Simulates the reverse proxy: it overwrites X-Forwarded-For with the real address.
   app.use((req, _res, next) => { req.headers['x-forwarded-for'] = '203.0.113.9'; next(); });
   app.use(limits.createLimiter({ max: 3 }));
   app.get('/', (_, res) => res.json({ ok: true }));

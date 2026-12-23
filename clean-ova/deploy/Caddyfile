@@ -1,0 +1,33 @@
+# Caddy gets and renews free HTTPS certificates for both domains by itself.
+# The domains come from deploy/.env (API_DOMAIN, ADMIN_DOMAIN). Their DNS A records must point
+# at this server before the first start, or the certificates cannot be issued.
+
+{$API_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 12MB
+	}
+	# Keep idle upstream connections shorter than the API's 15 s keep-alive, so Caddy never reuses
+	# a connection the API has just closed (that would show up as random 502 errors).
+	reverse_proxy api:5000 {
+		transport http {
+			keepalive 10s
+		}
+	}
+}
+
+{$ADMIN_DOMAIN} {
+	encode zstd gzip
+	root * /srv
+	header {
+		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	try_files {path} /index.html
+	file_server
+}

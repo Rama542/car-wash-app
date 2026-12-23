@@ -10,7 +10,7 @@ import * as Location from 'expo-location';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import QRCode from 'react-native-qrcode-svg';
-import { auth, describeFirebaseError } from './src/services/firebase';
+import { auth, AUTH_EMULATOR, describeFirebaseError } from './src/services/firebase';
 import { errorMessage, onUnauthorized, setToken } from './src/services/api';
 import { clearToken, loadToken, saveToken } from './src/services/session';
 import { formatPlate, mapsUrl, modelOptions, OTHER_MODEL, resolvedModel, validCarModel } from './src/utils/carDetails';
@@ -112,11 +112,12 @@ function Main() {
     try { return await action(...args); } catch (error) { fail(error); } finally { inFlight.current = false; }
   };
   const { screen, busy } = useSelector(state => state.ui);
-  const { signedIn } = useSelector(state => state.session);
+  // Named isSignedIn: `signedIn` is the action imported above, and shadowing it made sign-in call `false()`.
+  const { signedIn: isSignedIn } = useSelector(state => state.session);
   const { pincode, address, contactPhone, area, car, carModel, otherModel, plate, carError, service, date: bookingDate, slot, slotError, checkingSlot, couponCode, couponNote, appliedCoupon, bill } = useSelector(state => state.booking);
   const { payment, paymentMethod } = useSelector(state => state.checkout);
   const { data: prices = [] } = useGetPricingQuery(undefined, { skip: screen !== 'wash' });
-  const { data: history = [] } = useGetPaymentHistoryQuery(undefined, { skip: screen !== 'bookings' || !signedIn });
+  const { data: history = [] } = useGetPaymentHistoryQuery(undefined, { skip: screen !== 'bookings' || !isSignedIn });
   const setScreen = value => dispatch(screenChanged(value));
   const setBusy = value => dispatch(busyChanged(value));
   /** Runs one API call; its result is returned, not kept in the store. Errors are thrown. */
@@ -225,6 +226,15 @@ function Main() {
     setScreen('location');
   };
   const signInWithGoogle = once(async () => {
+    // Development only (AUTH_EMULATOR is always empty in store builds): the local Firebase Auth emulator
+    // accepts a made-up Google account, so the whole app can be tested on an emulator without Google Play.
+    if (AUTH_EMULATOR) {
+      try {
+        setBusy(true);
+        await finishSignIn(GoogleAuthProvider.credential(JSON.stringify({ sub: 'emulator-customer-1', email: 'test.customer@example.com', email_verified: true, name: 'Test Customer' })));
+      } catch (error) { fail(error); } finally { setBusy(false); }
+      return;
+    }
     if (!GoogleSignin) return Alert.alert(BRAND, 'Google sign-in needs the installed Clean Ova app. Expo Go cannot show the Google account picker.');
     try {
       setBusy(true);
@@ -311,7 +321,7 @@ function Main() {
   const price = type => prices.find(item => item.car_type === car && item.service_type === type)?.price || '--';
   const setPaymentMethod = value => dispatch(paymentMethodChosen(value));
 
-  if (screen === 'welcome') return <Welcome onCustomer={() => setScreen(signedIn ? 'location' : 'login')} onPartner={() => Alert.alert('Partner app', `Open the ${BRAND} Partner React Native app to sign in and accept work.`)} />;
+  if (screen === 'welcome') return <Welcome onCustomer={() => setScreen(isSignedIn ? 'location' : 'login')} onPartner={() => Alert.alert('Partner app', `Open the ${BRAND} Partner React Native app to sign in and accept work.`)} />;
   const checkoutScreen = payment?.checkoutUrl ? <><Text style={s.appTitle}>Secure payment</Text><Text style={s.appSub}>Pay with UPI, card, netbanking or wallet on Razorpay's secure page. We confirm your booking only after Razorpay confirms the payment.</Text>{payment.mode === 'test' ? <View style={s.sandboxNotice}><Text style={s.sandboxTitle}>TEST MODE</Text><Text style={s.sandboxText}>No real money moves. Use Razorpay test UPI ID success@razorpay or a test card.</Text></View> : null}<PaymentSummary payment={payment} /><View style={s.pendingCard}><Text style={s.pendingTitle}>{busy ? 'Checking your payment...' : 'After paying, come back here'}</Text><Text style={s.pendingText}>We check automatically when you return. Do not pay twice; tap Check payment if the status has not changed.</Text><Button title="Check payment" secondary disabled={busy} onPress={verifyCurrentPayment} /></View></> : null;
   const paymentScreen = checkoutScreen || (payment ? <><Text style={s.appTitle}>Secure UPI payment</Text><Text style={s.appSub}>Pay directly to the verified Clean Ova merchant account. We confirm payment only after bank/provider verification.</Text>{payment.mode === 'sandbox' ? <View style={s.sandboxNotice}><Text style={s.sandboxTitle}>SANDBOX MODE</Text><Text style={s.sandboxText}>No real payment is confirmed from an app return. A signed sandbox webhook is required for testing.</Text></View> : null}<PaymentSummary payment={payment} /><Text style={s.sectionLabel}>PAYMENT METHOD</Text><PaymentMethod title="Pay with any UPI app" subtitle="Opens the UPI app chooser on this device" active={paymentMethod === 'intent'} onPress={() => setPaymentMethod('intent')} badge="Recommended" /><PaymentMethod title="Scan secure UPI QR" subtitle="Use Google Pay, PhonePe, Paytm, BHIM, or another UPI app" active={paymentMethod === 'qr'} onPress={() => setPaymentMethod('qr')} />{paymentMethod === 'qr' ? <View style={s.qrCard}><Text style={s.cardTitle}>Scan and pay {money(payment.amountInPaise)}</Text>{payment.qrPayload ? <View style={s.qrCanvas}><QRCode value={payment.qrPayload} size={205} color="#14213c" backgroundColor="#fff" /></View> : <Text style={s.errorText}>QR is not available for this payment.</Text>}<Text style={s.qrCaption}>Reference: {payment.paymentReference}</Text><Text style={s.qrCaption}>Do not edit the amount or merchant details in your UPI app.</Text></View> : null}<View style={s.pendingCard}><Text style={s.pendingTitle}>{busy ? 'Verifying your payment...' : 'After payment, return here'}</Text><Text style={s.pendingText}>Do not pay again. Tap Verify payment while we securely check the merchant transaction status.</Text><Button title="Verify payment" secondary disabled={busy} onPress={verifyCurrentPayment} /></View></> : null);
   return <SafeAreaView style={s.appSafe}><StatusBar style="dark" /><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.appPage, screen === 'payment' && s.paymentPage]}><Pressable onPress={goHomeNow}><Text style={s.appBrand}>{'<'} {BRAND}</Text></Pressable>
@@ -319,7 +329,7 @@ function Main() {
       <Text style={s.appTitle}>Your car deserves a glow.</Text>
       <Text style={s.appSub}>Sign in to book a doorstep wash.</Text>
       <Button title={busy ? 'Signing in...' : 'Continue with Google'} disabled={busy} onPress={signInWithGoogle} />
-      <Text style={s.hint}>{GoogleSignin ? 'We use your Google account to keep your bookings safe. No password needed.' : 'Google sign-in works in the installed Clean Ova app, not in Expo Go.'}</Text>
+      <Text style={s.hint}>{AUTH_EMULATOR ? 'Test mode: signs in a test Google account on the local Firebase emulator.' : GoogleSignin ? 'We use your Google account to keep your bookings safe. No password needed.' : 'Google sign-in works in the installed Clean Ova app, not in Expo Go.'}</Text>
     </>}
     {screen === 'bookings' && <><Text style={s.appTitle}>My bookings</Text><Text style={s.appSub}>Show the start code to your washer when they arrive.</Text>{history.map(item => <BookingCard key={item.id} item={item} onOpen={openBooking} />)}{!history.length && !busy ? <Text style={s.hint}>No bookings yet.</Text> : null}<Button title="Book a new wash" onPress={() => setScreen('location')} /><Button title="Refresh" secondary disabled={busy} onPress={loadHistory} /></>}
     {screen === 'location' && <View style={s.accountRow}><Text style={s.policyLink} onPress={loadHistory}>My bookings</Text><Text style={s.policyLink} onPress={signOut}>Sign out</Text><Text style={[s.policyLink, s.dangerLink]} onPress={confirmDeleteAccount}>Delete account</Text></View>}

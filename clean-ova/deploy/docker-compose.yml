@@ -1,0 +1,86 @@
+# Clean Ova on one KVM server (Ubuntu + Docker). Everything runs here:
+#   db   MySQL 8.4 (data in the "mysql" volume)
+#   api  the Express API (photos in the "uploads" volume)
+#   web  Caddy: free automatic HTTPS for both domains, proxies the API, serves the owner dashboard
+#
+# First time:  cp .env.example .env  -> fill it in  ->  docker compose up -d --build
+# Update:      git pull && docker compose up -d --build
+# Full steps:  clean-ova/LAUNCH.md section 3.
+name: cleanova
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in deploy/.env}
+      MYSQL_DATABASE: clean_ova_db
+      MYSQL_USER: cleanova_user
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in deploy/.env}
+    command: ["--max-connections=200", "--innodb-buffer-pool-size=${MYSQL_BUFFER_POOL:-512M}"]
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    # No "ports:": MySQL is reachable only from the api container, never from the internet.
+
+  api:
+    build: ../backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      LIVE_MODE: "true"
+      HOST: 0.0.0.0
+      PORT: "5000"
+      TRUST_PROXY: "1"
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_USER: cleanova_user
+      DB_NAME: clean_ova_db
+      DB_SSL: "false"
+      DB_POOL_LIMIT: ${DB_POOL_LIMIT:-40}
+      UPLOAD_DIR: /app/uploads
+      PUBLIC_API_BASE_URL: https://${API_DOMAIN:?set API_DOMAIN in deploy/.env}
+      CORS_ORIGINS: https://${ADMIN_DOMAIN:?set ADMIN_DOMAIN in deploy/.env}
+    volumes:
+      - uploads:/app/uploads
+    # No "ports:": only Caddy (web) talks to the API.
+
+  web:
+    build:
+      context: ../admin-web
+      args:
+        VITE_API_URL: https://${API_DOMAIN}/api
+        VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}
+        VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:-car-wash-2401f.firebaseapp.com}
+        VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:-car-wash-2401f}
+        VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID:-}
+        VITE_FIREBASE_MESSAGING_SENDER_ID: ${VITE_FIREBASE_MESSAGING_SENDER_ID:-}
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  mysql:
+  uploads:
+  caddy_data:
+  caddy_config:

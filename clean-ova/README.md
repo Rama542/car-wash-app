@@ -3,9 +3,10 @@
 Production-oriented, on-demand car-wash monorepo:
 
 - `backend` - Express, MySQL, Firebase Admin, Cloudflare R2 (or local disk) photo storage, and server-verified payments: Razorpay Payment Links in production (`PAYMENT_PROVIDER=razorpay`), a signed-webhook sandbox for local testing.
-- `customer-app` - Expo React Native customer booking app with Firebase phone sign-in, UPI intent/QR checkout, verification states, and PDF receipt sharing.
-- `staff-app` - Expo React Native washer jobs, Firebase phone registration/sign-in, pending approval, navigation, start OTP, photo capture, and location updates.
-- `admin-web` - React/Vite dashboard for dispatch, car-detail review, washer approval, duplicate reservation/merge, pricing, verified payments, refunds, transactions, and coupons.
+- `customer-app` - Expo React Native customer booking app with Google sign-in (Firebase), Razorpay checkout, verification states, PDF receipt sharing and in-app account deletion.
+- `staff-app` - Expo React Native washer jobs, Firebase phone registration/sign-in, pending approval, map and navigation, start OTP, photo capture, and location updates.
+- `admin-web` - React/Vite dashboard for dispatch, car-detail review, washer approval, duplicate reservation/merge, pricing, service areas (pincodes), verified payments, refunds, transactions, and coupons.
+- `deploy` - one-server production setup: Docker Compose (MySQL, API, Caddy with automatic HTTPS), first-time server script and daily database backups.
 
 Both apps require valid car model and formatted number plate details before checkout. Legacy bookings with missing or fake details appear under Bookings → Check car details. A vehicle cannot hold two overlapping active bookings: normalized registration plates are the vehicle identity, a plate already booked by another customer is rejected, intervals are derived from the 30-minute arrival slot, and a per-vehicle database lock makes reservation and payment confirmation concurrency-safe.
  Duplicate washers are prevented by a Firestore phone reservation transaction; owners can reserve existing numbers and merge accounts without losing completed booking history, and open jobs block a merge. The 4-digit Start OTP is only shown to the customer after verified payment, is never returned by the washer job API, and a job starts only after exact server-side verification with attempt lockout.
@@ -13,13 +14,13 @@ Both apps require valid car model and formatted number plate details before chec
 ## Start locally
 
 1. Copy `backend/.env.example` to `backend/.env`; add the Firebase Admin and database values.
-2. Create the database, then run `database/schema.sql`, `database/seed.sql`, `database/003_direct_upi_payments.sql`, `database/004_washer_data_quality.sql`, `database/005_start_otp_security.sql`, `database/006_vehicle_overlap.sql`, `database/007_razorpay_links.sql`, `database/010_coupon_admin.sql`, and `database/011_indexes.sql` from `backend`. Run `004` to `011` on existing databases; they are idempotent. `011` is required: vehicle-overlap checks use its indexed `plate_compact` column. Leave `LIVE_MODE=true` in production so sample data cannot load.
-3. Run `npm.cmd run dev` in `backend`. `npm test` runs the unit tests.
-4. In separate terminals, run `npx.cmd expo start` in `customer-app` and `staff-app`, and `npm.cmd run dev` in `admin-web`.
+2. Create an empty MySQL database, then run `npm run migrate` in `backend`. It applies `schema.sql`, `seed.sql` and every numbered migration once, and is safe to re-run.
+3. Run `npm run dev` in `backend`. `npm test` runs the tests.
+4. In separate terminals, run `npx expo start` in `customer-app` and `staff-app`, and `npm run dev` in `admin-web`.
 
-## Testing on a phone with Expo Go
+## Testing on a phone
 
-Both apps use Expo SDK 57, the version the Play Store's Expo Go runs. Use **mobile number + OTP** sign-in in Expo Go; Google Sign-In needs a native build (EAS) and is hidden in Expo Go. For Firebase test numbers, add them under Authentication → Sign-in method → Phone → *Phone numbers for testing*. Set `EXPO_PUBLIC_API_URL` to your computer's LAN address (for example `http://192.168.1.20:5055/api`) while testing; production builds need an `https://` API URL.
+Customer Google sign-in needs an installed build (EAS `preview` profile builds an APK); Expo Go cannot show Google's account picker. The partner app signs in with phone OTP and also works in Expo Go. Add Firebase test numbers under Authentication → Sign-in method → Phone → *Phone numbers for testing* to avoid SMS costs. Store and APK builds need an `https://` API address.
 
 ## Coupons
 
@@ -27,7 +28,7 @@ Owners manage coupons in the dashboard (**Coupons**): create and edit, generate 
 
 ## Security and scale
 
-See [SECURITY.md](SECURITY.md) for the threat model, rate limits, and production checklist, [deploy/nginx.conf](deploy/nginx.conf) for the reverse proxy, and `backend/ecosystem.config.cjs` for PM2 cluster mode. Login tokens now carry an issuer and audience, so after deploying this version every user signs in once more.
+See [SECURITY.md](SECURITY.md) for the threat model, rate limits and production checklist, and [deploy/](deploy/) for the server setup. `backend/scripts/journey-loadtest.mjs` replays full customer journeys (500 at once passed locally).
 
 ## Play Store upload
 
@@ -35,4 +36,4 @@ See [SECURITY.md](SECURITY.md) for the threat model, rate limits, and production
 2. Run `npm run build:android` in `customer-app` and `staff-app`. The `production` EAS profile produces signed `.aab` app bundles and auto-increments `versionCode`.
 3. Upload the generated `.aab` files to Google Play Console. Use `npm run export:android` only for local testing.
 
-See [SETUP.md](SETUP.md) for Firebase and deployment, [DIRECT_UPI_SETUP.md](DIRECT_UPI_SETUP.md) for Direct UPI migration and bank onboarding, and [MAPS_SETUP.md](MAPS_SETUP.md) for Google Maps keys. Never commit `.env`, Firebase service-account values, bank credentials, or production secrets.
+See [LAUNCH.md](LAUNCH.md) for every key, deployment and store release, and [MAPS_SETUP.md](MAPS_SETUP.md) for Google Maps keys. Never commit `.env`, Firebase service-account values, bank credentials, or production secrets.

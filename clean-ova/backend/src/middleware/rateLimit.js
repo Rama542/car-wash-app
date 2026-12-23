@@ -9,12 +9,11 @@ import { isLiveMode } from './security.js';
  * ("customer:42"), so many customers behind one mobile-carrier NAT address do
  * not share a bucket. Anything else is counted per client IP (IPv6 per /64).
  * req.ip is only trustworthy because server.js sets "trust proxy" to the exact
- * number of proxy hops (1 behind Nginx).
+ * number of proxy hops (1 behind Caddy).
  *
- * Stores are in memory, i.e. per process. Under PM2 cluster mode each worker
- * counts separately, so limits are divided by RATE_LIMIT_INSTANCES (set by
- * ecosystem.config.cjs) to keep the total close to the configured number.
- * Nginx limit_req adds a shared per-IP ceiling in front of all workers.
+ * Stores are in memory, i.e. per process. With several processes each one
+ * counts separately, so limits are divided by RATE_LIMIT_INSTANCES (the
+ * process count) to keep the total close to the configured number.
  */
 
 const env = process.env;

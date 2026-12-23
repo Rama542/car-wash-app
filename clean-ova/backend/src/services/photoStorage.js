@@ -11,7 +11,7 @@ const HEIF_BRANDS = new Set(['mif1', 'msf1']);
 export const MIN_PHOTO_BYTES = 100;
 export const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || 'uploads');
 
-// Render sets RENDER_EXTERNAL_URL itself, so photo links work there without extra setup.
+// PUBLIC_API_BASE_URL is set by deploy/docker-compose.yml; RENDER_EXTERNAL_URL covers a Render deploy.
 const publicBaseUrl = () => (process.env.PUBLIC_API_BASE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
 
 export const r2Configured = () => Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY && process.env.R2_BUCKET_NAME && process.env.R2_PUBLIC_DOMAIN);

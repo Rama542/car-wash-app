@@ -35,6 +35,7 @@ async function compressPhoto(asset) {
   } catch { return { uri: asset.uri, width: asset.width, height: asset.height }; }
 }
 
+const TAB_LABELS = { upcoming: 'Upcoming', in_progress: 'In progress', completed: 'Completed' };
 const B = ({ title, onPress, disabled, secondary }) => <Pressable style={[s.b, secondary && s.secondary, disabled && { opacity: 0.4 }]} disabled={disabled} onPress={onPress}><Text style={[s.bt, secondary && s.secondaryText]}>{title}</Text></Pressable>;
 
 // Android's Google map crashes the app when the build has no Maps API key, so show the address instead.
@@ -256,6 +257,18 @@ function Main() {
     } finally { dispatch(work.otpBusyChanged(false)); }
   });
 
+  // Android may close the app while the camera is open (common on phones low on memory). The photo
+  // is then handed back on the next start; add it so the washer does not have to shoot it again.
+  const recoveredPhoto = useRef(false);
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !job || !['before', 'after'].includes(phase) || recoveredPhoto.current) return;
+    recoveredPhoto.current = true;
+    ImagePicker.getPendingResultAsync().then(async result => {
+      const asset = result && !result.canceled && result.assets?.[0];
+      if (asset?.uri) dispatch(work.photoAdded(await compressPhoto(asset)));
+    }).catch(() => {});
+  }, [job?.id, phase]);
+
   const photo = once(async () => {
     if (photos.length >= MAX_PHOTOS) return Alert.alert('Photo limit', `You can upload up to ${MAX_PHOTOS} photos at a time.`);
     const permission = await ImagePicker.requestCameraPermissionsAsync();
@@ -364,7 +377,7 @@ function Main() {
     <View style={s.jobTop}><Text style={s.logo}>Clean Ova Partner</Text><B secondary title="Sign out" onPress={() => { signOut().catch(() => {}); }} /></View>
     {profile?.name ? <Text style={s.note}>{profile.name}{profile.area ? ` · ${profile.area}` : ''}</Text> : null}
     <Text style={s.deleteLink} onPress={confirmDeleteAccount}>Delete account</Text>
-    <View style={s.tabs}>{['upcoming', 'in_progress', 'completed'].map(item => <Pressable key={item} onPress={() => load(item)}><Text style={[s.tab, tab === item && { color: C }]}>{item}</Text></Pressable>)}</View>
+    <View style={s.tabs}>{['upcoming', 'in_progress', 'completed'].map(item => <Pressable key={item} onPress={() => load(item)}><Text style={[s.tab, tab === item && { color: C }]}>{TAB_LABELS[item]}</Text></Pressable>)}</View>
     <FlatList data={jobs} keyExtractor={item => String(item.id)} renderItem={({ item }) => <Pressable style={s.job} onPress={() => openJob(item)}>
       <View style={s.jobTop}><Text style={s.jobCode}>{item.booking_code} · {item.time_slot}</Text><Text style={s.locationDot}>●</Text></View>
       <Text>{item.customer_name}</Text>

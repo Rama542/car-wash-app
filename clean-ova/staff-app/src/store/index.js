@@ -7,7 +7,8 @@ export const makeStore = preloadedState => {
   const store = configureStore({
     reducer: { ...reducers, [staffApi.reducerPath]: staffApi.reducer },
     preloadedState,
-    middleware: getDefault => getDefault().concat(staffApi.middleware)
+    // The dev-only state checks warn after 32 ms; slow phones and emulators pass that easily, so allow 200 ms.
+    middleware: getDefault => getDefault({ serializableCheck: { warnAfter: 200 }, immutableCheck: { warnAfter: 200 } }).concat(staffApi.middleware)
   });
   setupListeners(store.dispatch);
   return store;

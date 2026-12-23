@@ -13,9 +13,9 @@ export function parseOrigins(env = process.env) {
 }
 
 /**
- * Turns TRUST_PROXY into an Express "trust proxy" value. Behind one Nginx the
+ * Turns TRUST_PROXY into an Express "trust proxy" value. Behind one proxy (Caddy) the
  * right answer is 1 (trust exactly one hop), so req.ip is the client address
- * Nginx saw and a client-sent X-Forwarded-For cannot pick its own rate-limit key.
+ * the proxy saw and a client-sent X-Forwarded-For cannot pick its own rate-limit key.
  * "true" (trust every hop) is refused because it makes req.ip spoofable.
  */
 export function parseTrustProxy(value, liveMode) {
