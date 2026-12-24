@@ -1,34 +1,42 @@
 import axios from 'axios';
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://10.0.2.2:5000/api';
-export const api = axios.create({ baseURL: API_URL, timeout: 60000, headers: { Accept: 'application/json' } });
-export const setToken = t => { if (t) api.defaults.headers.common.Authorization = `Bearer ${t}`; else delete api.defaults.headers.common.Authorization; };
-
-let unauthorizedHandler = null;
-/** Called once per 401 from an authenticated request (expired/revoked session). */
-export const onUnauthorized = handler => { unauthorizedHandler = handler; };
+/**
+ * One API client: its own axios instance, token and "session ended" handler. The car-owner and
+ * washer parts of the app each get their own, so signing in or out on one side never touches the other.
+ */
+export function createClient() {
+  const api = axios.create({ baseURL: API_URL, timeout: 60000, headers: { Accept: 'application/json' } });
+  const setToken = t => { if (t) api.defaults.headers.common.Authorization = `Bearer ${t}`; else delete api.defaults.headers.common.Authorization; };
+  let unauthorizedHandler = null;
+  /** Called once per 401 from an authenticated request (expired/revoked session). */
+  const onUnauthorized = handler => { unauthorizedHandler = handler; };
+  api.interceptors.response.use(response => {
+    // A captive portal, proxy or misrouted URL can answer 200 with an HTML page; never hand that to screens as data.
+    if (looksLikeHtml(response.data)) {
+      const error = new Error('Unexpected response from server');
+      error.code = 'ERR_BAD_RESPONSE';
+      error.config = response.config;
+      return Promise.reject(error);
+    }
+    return response;
+  }, error => {
+    const hadSession = Boolean(error?.config?.headers?.Authorization);
+    if (error?.response?.status === 401 && hadSession && unauthorizedHandler) {
+      error.sessionExpired = true;
+      try { unauthorizedHandler(); } catch {}
+    }
+    return Promise.reject(error);
+  });
+  return { api, setToken, onUnauthorized };
+}
 
 const looksLikeHtml = data => typeof data === 'string' && /^\s*</.test(data);
 
-api.interceptors.response.use(response => {
-  // A captive portal, proxy or misrouted URL can answer 200 with an HTML page; never hand that to screens as data.
-  if (looksLikeHtml(response.data)) {
-    const error = new Error('Unexpected response from server');
-    error.code = 'ERR_BAD_RESPONSE';
-    error.config = response.config;
-    return Promise.reject(error);
-  }
-  return response;
-}, error => {
-  const hadSession = Boolean(error?.config?.headers?.Authorization);
-  if (error?.response?.status === 401 && hadSession && unauthorizedHandler) {
-    error.sessionExpired = true;
-    try { unauthorizedHandler(); } catch {}
-  }
-  return Promise.reject(error);
-});
+/** The car-owner client. The washer side makes its own (src/partner/client.js). */
+export const { api, setToken, onUnauthorized } = createClient();
 
-/** A short message that is safe to show to a customer for any thrown value. */
+/** A short message that is safe to show to a customer or washer for any thrown value. */
 export const errorMessage = (error, fallback = 'Something went wrong. Please try again.') => {
   const response = error?.response;
   const data = response?.data;

@@ -3,9 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.__DEV__ = false;
-const { api, errorMessage } = await import('../services/api.js');
+const { api } = await import('../client.js');
+const { errorMessage } = await import('../../services/api.js');
 const { makeStore } = await import('./index.js');
-const { staffApi } = await import('./staffApi.js');
+const { partnerApi } = await import('./partnerApi.js');
 const { authForm, MAX_PHOTOS, signedIn, signedOut, work } = await import('./slices.js');
 
 function fakeNetwork(respond) {
@@ -19,7 +20,7 @@ function fakeNetwork(respond) {
   };
   return calls;
 }
-const call = (store, endpoint, arg) => store.dispatch(staffApi.endpoints[endpoint].initiate(arg, { track: false })).unwrap();
+const call = (store, endpoint, arg) => store.dispatch(partnerApi.endpoints[endpoint].initiate(arg, { track: false })).unwrap();
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
 test('signed-in requests carry the washer token; signed-out requests do not', async () => {
@@ -37,7 +38,7 @@ test('job lists are requested per tab, cleaned, and cached', async () => {
   const calls = fakeNetwork(config => ({ data: [{ id: 1, tab: config.params.status }, { no: 'id' }, null] }));
   const store = makeStore();
   store.dispatch(signedIn({ token: 'jwt' }));
-  const get = tab => store.dispatch(staffApi.endpoints.getJobs.initiate(tab, { subscribe: false })).unwrap();
+  const get = tab => store.dispatch(partnerApi.endpoints.getJobs.initiate(tab, { subscribe: false })).unwrap();
   assert.deepEqual(await get('upcoming'), [{ id: 1, tab: 'upcoming' }]);
   await get('upcoming');
   assert.deepEqual(await get('completed'), [{ id: 1, tab: 'completed' }]);
@@ -49,7 +50,7 @@ test('starting a wash refreshes the job list on screen', async () => {
   const calls = fakeNetwork(config => ({ data: config.url === '/staff/jobs' ? [{ id: 1 }] : { success: true } }));
   const store = makeStore();
   store.dispatch(signedIn({ token: 'jwt' }));
-  const subscription = store.dispatch(staffApi.endpoints.getJobs.initiate('upcoming'));
+  const subscription = store.dispatch(partnerApi.endpoints.getJobs.initiate('upcoming'));
   await subscription.unwrap();
   await call(store, 'verifyStartOtp', { bookingId: 1, otp: '1234' });
   await tick();
@@ -99,19 +100,18 @@ test('signing out clears the session and the open job', () => {
   assert.deepEqual(state.work.photos, []);
 });
 
-test('the sign-in form cleans input and resets when switching mode', () => {
+test('the Google registration form prefills, cleans input and resets', () => {
   const store = makeStore();
-  store.dispatch(authForm.phoneChanged('+91 98x76-54321'));
-  store.dispatch(authForm.codeChanged('12ab3456789'));
+  store.dispatch(authForm.registrationStarted({ name: 'Ravi Kumar', email: 'ravi@example.com' }));
+  store.dispatch(authForm.phoneChanged('+91 98x765-43210'));
   store.dispatch(authForm.fieldChanged({ field: 'token', value: 'hack' }));
   let form = store.getState().authForm;
-  assert.equal(form.phone, '+91 987654321');
-  assert.equal(form.code, '123456');
+  assert.deepEqual([form.mode, form.name, form.email], ['register', 'Ravi Kumar', 'ravi@example.com']);
+  assert.equal(form.phone, '9876543210');
   assert.equal(form.token, undefined);
-  store.dispatch(authForm.otpSent({ verificationId: 'v1', message: 'sent' }));
-  store.dispatch(authForm.modeToggled());
-  form = store.getState().authForm;
-  assert.deepEqual([form.mode, form.verificationId, form.code, form.message], ['register', '', '', '']);
+  store.dispatch(authForm.backToSignIn());
+  assert.equal(store.getState().authForm.mode, 'signin');
+  store.dispatch(authForm.registrationStarted({ name: 'Ravi', email: 'ravi@example.com' }));
   store.dispatch(authForm.registered());
   assert.equal(store.getState().authForm.mode, 'signin');
   assert.match(store.getState().authForm.message, /owner must approve/);

@@ -3,14 +3,15 @@ import { Provider, useDispatch, useSelector, useStore } from 'react-redux';
 import { ActivityIndicator, Alert, AppState, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
-import { GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
-import Constants, { ExecutionEnvironment } from 'expo-constants';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import QRCode from 'react-native-qrcode-svg';
-import { auth, AUTH_EMULATOR, describeFirebaseError } from './src/services/firebase';
+import { AUTH_EMULATOR, describeFirebaseError } from './src/services/firebase';
+import { googleAvailable, isCancelled, signInWithGoogle as googleSignIn, signOutGoogle } from './src/services/google';
+import PartnerApp from './src/partner/PartnerApp';
 import { errorMessage, onUnauthorized, setToken } from './src/services/api';
 import { clearToken, loadToken, saveToken } from './src/services/session';
 import { formatPlate, mapsUrl, modelOptions, OTHER_MODEL, resolvedModel, validCarModel } from './src/utils/carDetails';
@@ -26,17 +27,6 @@ import {
   couponNoteSet, idempotencyKeySet, otherModelChanged, pincodeChanged, plateChanged, positionFound, serviceChosen, dateChosen, slotCheckChanged, slotChosen,
   slotCleared, slotErrorSet
 } from './src/store/bookingSlice';
-
-// Expo Go does not contain the native Google Sign-In module; importing it there crashes the app.
-// Load it only in a real build (EAS / dev client); Expo Go shows how to get the installed app instead.
-const GoogleSignin = (() => {
-  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return null;
-  try {
-    const { GoogleSignin: module } = require('@react-native-google-signin/google-signin');
-    module.configure({ webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID });
-    return module;
-  } catch { return null; }
-})();
 
 const BRAND = 'Clean Ova';
 const GREEN = '#10a985';
@@ -97,7 +87,7 @@ function PaymentSummary({ payment }) {
 }
 function PaymentMethod({ title, subtitle, active, onPress, badge }) { return <Pressable onPress={onPress} style={[s.methodCard, active && s.methodActive]}><View style={s.methodIcon}><Text style={s.methodIconText}>UPI</Text></View><View style={s.methodCopy}><Text style={s.methodTitle}>{title}</Text><Text style={s.methodSubtitle}>{subtitle}</Text></View>{badge ? <Text style={s.methodBadge}>{badge}</Text> : null}</Pressable>; }
 
-function Main() {
+function Main({ onPartner }) {
   const dispatch = useDispatch();
   const store = useStore();
   // Async handlers read the latest state from here after an await; the render's values may be old by then.
@@ -140,8 +130,7 @@ function Main() {
   const forgetSession = async () => { setToken(null); dispatch(signedOut()); await clearToken(TOKEN_KEY); };
   const signOut = async () => {
     await forgetSession();
-    try { await GoogleSignin?.signOut(); } catch {}
-    await auth.signOut().catch(() => {});
+    await signOutGoogle();
     dispatch(customerApi.util.resetApiState()); goHomeNow();
   };
   // Play Store and App Store rule: customers can delete their account inside the app.
@@ -215,9 +204,7 @@ function Main() {
   useEffect(() => { if (screen === 'slot' && slot) checkVehicleSlot(slot); }, [plate, date, slot, screen, carDetailsValid, pincode]);
   useEffect(() => { const listener = AppState.addEventListener('change', nextState => { const returnedFromUpi = /inactive|background/.test(appState.current) && nextState === 'active'; appState.current = nextState; if (returnedFromUpi && screen === 'payment' && payment?.id) verifyCurrentPayment(); }); return () => listener.remove(); }, [screen, payment?.id]);
 
-  const finishSignIn = async credential => {
-    const signed = await signInWithCredential(auth, credential);
-    const firebaseIdToken = await signed.user.getIdToken();
+  const finishSignIn = async firebaseIdToken => {
     const data = await call('verifyPhoneToken', firebaseIdToken);
     if (!data?.token) throw new Error('Sign-in did not complete. Please try again.');
     setToken(data.token);
@@ -226,23 +213,12 @@ function Main() {
     setScreen('location');
   };
   const signInWithGoogle = once(async () => {
-    // Development only (AUTH_EMULATOR is always empty in store builds): the local Firebase Auth emulator
-    // accepts a made-up Google account, so the whole app can be tested on an emulator without Google Play.
-    if (AUTH_EMULATOR) {
-      try {
-        setBusy(true);
-        await finishSignIn(GoogleAuthProvider.credential(JSON.stringify({ sub: 'emulator-customer-1', email: 'test.customer@example.com', email_verified: true, name: 'Test Customer' })));
-      } catch (error) { fail(error); } finally { setBusy(false); }
-      return;
-    }
-    if (!GoogleSignin) return Alert.alert(BRAND, 'Google sign-in needs the installed Clean Ova app. Expo Go cannot show the Google account picker.');
     try {
       setBusy(true);
-      await GoogleSignin.hasPlayServices();
-      const response = await GoogleSignin.signIn();
-      if (response?.type === 'cancelled' || !response?.data?.idToken) return;
-      await finishSignIn(GoogleAuthProvider.credential(response.data.idToken));
-    } catch (error) { if (!/cancel/i.test(String(error?.code || error?.message))) fail(error); } finally { setBusy(false); }
+      const google = await googleSignIn('customer');
+      if (!google) return; // cancelled
+      await finishSignIn(google.idToken);
+    } catch (error) { if (!isCancelled(error)) fail(error); } finally { setBusy(false); }
   });
   // The bill is always priced by the server; a coupon is only applied after the server accepts it.
   const loadBill = async code => {
@@ -321,7 +297,7 @@ function Main() {
   const price = type => prices.find(item => item.car_type === car && item.service_type === type)?.price || '--';
   const setPaymentMethod = value => dispatch(paymentMethodChosen(value));
 
-  if (screen === 'welcome') return <Welcome onCustomer={() => setScreen(isSignedIn ? 'location' : 'login')} onPartner={() => Alert.alert('Partner app', `Open the ${BRAND} Partner React Native app to sign in and accept work.`)} />;
+  if (screen === 'welcome') return <Welcome onCustomer={() => setScreen(isSignedIn ? 'location' : 'login')} onPartner={onPartner} />;
   const checkoutScreen = payment?.checkoutUrl ? <><Text style={s.appTitle}>Secure payment</Text><Text style={s.appSub}>Pay with UPI, card, netbanking or wallet on Razorpay's secure page. We confirm your booking only after Razorpay confirms the payment.</Text>{payment.mode === 'test' ? <View style={s.sandboxNotice}><Text style={s.sandboxTitle}>TEST MODE</Text><Text style={s.sandboxText}>No real money moves. Use Razorpay test UPI ID success@razorpay or a test card.</Text></View> : null}<PaymentSummary payment={payment} /><View style={s.pendingCard}><Text style={s.pendingTitle}>{busy ? 'Checking your payment...' : 'After paying, come back here'}</Text><Text style={s.pendingText}>We check automatically when you return. Do not pay twice; tap Check payment if the status has not changed.</Text><Button title="Check payment" secondary disabled={busy} onPress={verifyCurrentPayment} /></View></> : null;
   const paymentScreen = checkoutScreen || (payment ? <><Text style={s.appTitle}>Secure UPI payment</Text><Text style={s.appSub}>Pay directly to the verified Clean Ova merchant account. We confirm payment only after bank/provider verification.</Text>{payment.mode === 'sandbox' ? <View style={s.sandboxNotice}><Text style={s.sandboxTitle}>SANDBOX MODE</Text><Text style={s.sandboxText}>No real payment is confirmed from an app return. A signed sandbox webhook is required for testing.</Text></View> : null}<PaymentSummary payment={payment} /><Text style={s.sectionLabel}>PAYMENT METHOD</Text><PaymentMethod title="Pay with any UPI app" subtitle="Opens the UPI app chooser on this device" active={paymentMethod === 'intent'} onPress={() => setPaymentMethod('intent')} badge="Recommended" /><PaymentMethod title="Scan secure UPI QR" subtitle="Use Google Pay, PhonePe, Paytm, BHIM, or another UPI app" active={paymentMethod === 'qr'} onPress={() => setPaymentMethod('qr')} />{paymentMethod === 'qr' ? <View style={s.qrCard}><Text style={s.cardTitle}>Scan and pay {money(payment.amountInPaise)}</Text>{payment.qrPayload ? <View style={s.qrCanvas}><QRCode value={payment.qrPayload} size={205} color="#14213c" backgroundColor="#fff" /></View> : <Text style={s.errorText}>QR is not available for this payment.</Text>}<Text style={s.qrCaption}>Reference: {payment.paymentReference}</Text><Text style={s.qrCaption}>Do not edit the amount or merchant details in your UPI app.</Text></View> : null}<View style={s.pendingCard}><Text style={s.pendingTitle}>{busy ? 'Verifying your payment...' : 'After payment, return here'}</Text><Text style={s.pendingText}>Do not pay again. Tap Verify payment while we securely check the merchant transaction status.</Text><Button title="Verify payment" secondary disabled={busy} onPress={verifyCurrentPayment} /></View></> : null);
   return <SafeAreaView style={s.appSafe}><StatusBar style="dark" /><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.appPage, screen === 'payment' && s.paymentPage]}><Pressable onPress={goHomeNow}><Text style={s.appBrand}>{'<'} {BRAND}</Text></Pressable>
@@ -329,7 +305,7 @@ function Main() {
       <Text style={s.appTitle}>Your car deserves a glow.</Text>
       <Text style={s.appSub}>Sign in to book a doorstep wash.</Text>
       <Button title={busy ? 'Signing in...' : 'Continue with Google'} disabled={busy} onPress={signInWithGoogle} />
-      <Text style={s.hint}>{AUTH_EMULATOR ? 'Test mode: signs in a test Google account on the local Firebase emulator.' : GoogleSignin ? 'We use your Google account to keep your bookings safe. No password needed.' : 'Google sign-in works in the installed Clean Ova app, not in Expo Go.'}</Text>
+      <Text style={s.hint}>{AUTH_EMULATOR ? 'Test mode: signs in a test Google account on the local Firebase emulator.' : googleAvailable ? 'We use your Google account to keep your bookings safe. No password needed.' : 'Google sign-in works in the installed Clean Ova app, not in Expo Go.'}</Text>
     </>}
     {screen === 'bookings' && <><Text style={s.appTitle}>My bookings</Text><Text style={s.appSub}>Show the start code to your washer when they arrive.</Text>{history.map(item => <BookingCard key={item.id} item={item} onOpen={openBooking} />)}{!history.length && !busy ? <Text style={s.hint}>No bookings yet.</Text> : null}<Button title="Book a new wash" onPress={() => setScreen('location')} /><Button title="Refresh" secondary disabled={busy} onPress={loadHistory} /></>}
     {screen === 'location' && <View style={s.accountRow}><Text style={s.policyLink} onPress={loadHistory}>My bookings</Text><Text style={s.policyLink} onPress={signOut}>Sign out</Text><Text style={[s.policyLink, s.dangerLink]} onPress={confirmDeleteAccount}>Delete account</Text></View>}
@@ -394,6 +370,16 @@ const s = StyleSheet.create({
   sandboxNotice: { backgroundColor: '#fff4d8', borderWidth: 1, borderColor: '#f4d996', borderRadius: 14, padding: 14, gap: 4 }, sandboxTitle: { color: '#875b00', fontSize: 12, fontWeight: '900', letterSpacing: 1 }, sandboxText: { color: '#76581a', lineHeight: 19 }, summaryCard: { backgroundColor: '#fff', borderRadius: 18, padding: 18, gap: 10, borderWidth: 1, borderColor: '#dbe4f0' }, cardTitle: { fontSize: 17, fontWeight: '800', color: '#17223b' }, summaryRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 14 }, summaryLabel: { color: '#64748b', flex: 1 }, summaryValue: { color: '#17223b', flexShrink: 1, textAlign: 'right' }, summaryStrong: { fontWeight: '800', color: '#14213c', fontSize: 16 }, discountValue: { color: '#087b5f' }, addressText: { color: '#64748b', lineHeight: 20 }, divider: { height: 1, backgroundColor: '#e6edf5', marginVertical: 3 }, sectionLabel: { fontSize: 12, letterSpacing: 1.2, fontWeight: '900', color: '#65738c', marginTop: 4 }, methodCard: { backgroundColor: '#fff', padding: 15, borderRadius: 16, borderWidth: 1, borderColor: '#dbe4f0', flexDirection: 'row', alignItems: 'center', gap: 12 }, methodActive: { borderWidth: 2, borderColor: BLUE, backgroundColor: '#f6faff' }, methodIcon: { width: 46, height: 46, borderRadius: 14, backgroundColor: '#17223b', justifyContent: 'center', alignItems: 'center' }, methodIconText: { color: '#fff', fontSize: 11, fontWeight: '900' }, methodCopy: { flex: 1 }, methodTitle: { color: '#17223b', fontSize: 16, fontWeight: '800' }, methodSubtitle: { color: '#64748b', marginTop: 3, lineHeight: 18 }, methodBadge: { color: '#087b5f', fontSize: 11, fontWeight: '800' }, qrCard: { alignItems: 'center', backgroundColor: '#fff', padding: 20, borderRadius: 18, gap: 12, borderWidth: 1, borderColor: '#dbe4f0' }, qrCanvas: { padding: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: '#edf1f6', borderRadius: 12 }, qrCaption: { color: '#64748b', fontSize: 12, textAlign: 'center', lineHeight: 18 }, errorText: { color: '#b42318' }, pendingCard: { backgroundColor: '#eafaf5', borderRadius: 17, padding: 16, gap: 9 }, pendingTitle: { color: '#075f4b', fontWeight: '800', fontSize: 16 }, pendingText: { color: '#43796b', lineHeight: 20 }, stickyBar: { backgroundColor: '#f5f8ff', borderTopWidth: 1, borderColor: '#dbe4f0', paddingHorizontal: 20, paddingVertical: 12 }, success: { fontSize: 38, fontWeight: '900', textAlign: 'center', color: GREEN, marginTop: 28 }, failedSymbol: { fontSize: 42, fontWeight: '900', textAlign: 'center', color: '#c43b32', marginTop: 28 }, successCard: { backgroundColor: '#eafaf5', borderRadius: 18, padding: 18, gap: 12 }
 });
 
+// One app, two sides: car owners (Google) and washer partners (Google + owner approval).
+// The side last used is remembered, so a washer opens straight into their jobs.
+const MODE_KEY = 'clean-ova-app-mode';
+
 export default function App() {
-  return <Provider store={store}><SafeAreaProvider><Main /></SafeAreaProvider></Provider>;
+  const [mode, setMode] = React.useState(null);
+  useEffect(() => { AsyncStorage.getItem(MODE_KEY).then(saved => setMode(saved === 'partner' ? 'partner' : 'customer')).catch(() => setMode('customer')); }, []);
+  const choose = next => { setMode(next); AsyncStorage.setItem(MODE_KEY, next).catch(() => {}); };
+  if (!mode) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator /></View>;
+  return <SafeAreaProvider>{mode === 'partner'
+    ? <PartnerApp onExit={() => choose('customer')} />
+    : <Provider store={store}><Main onPartner={() => choose('partner')} /></Provider>}</SafeAreaProvider>;
 }

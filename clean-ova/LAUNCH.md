@@ -16,8 +16,8 @@ into `deploy/.env` on the server (or `backend/.env` on your own computer). App v
 | API, MySQL, owner dashboard, HTTPS | One KVM server (Ubuntu 24.04, Docker) | `deploy/docker-compose.yml`, `deploy/Caddyfile`, `deploy/.env` | KVM 2 (2 vCPU, 8 GB) about ₹500–900/month; 4 GB is the minimum |
 | Domain | Any registrar, DNS at the registrar or Cloudflare | – | about ₹800/year |
 | Car photos | The server's disk (`uploads` volume); Cloudflare R2 optional | – | Free |
-| Customer app, Partner app | Google Play, App Store, built by EAS | `eas.json` in each app | Play $25 once, Apple $99/year |
-| Sign-in (customers: Google; partners: phone OTP) | Firebase project `car-wash-2401f` | – | Blaze plan, about ₹1 per partner SMS after the free tier |
+| The Clean Ova app (car owners and washers) | Google Play, App Store, built by EAS | `customer-app/eas.json` | Play $25 once, Apple $99/year |
+| Sign-in (Google, for car owners and washers) | Firebase project `car-wash-2401f` | – | Free (Blaze plan needed for Firestore usage beyond free tier) |
 | Payments | Razorpay Payment Links | – | about 2% per payment |
 
 Pick a server in India (Mumbai) if the provider offers it. The database runs on the same server,
@@ -58,21 +58,20 @@ to `CORS_ORIGINS`.)
 
 ### 2c. Mobile apps (EAS environment variables)
 
-The values in `customer-app/.env` and `staff-app/.env` are used only on your computer. Store
-builds read them from EAS. Run these once per app, inside that app's folder:
+The values in `customer-app/.env` are used only on your computer. Store builds read them from
+EAS. Run these once, inside `customer-app`:
 
 ```
 eas env:create --environment production --name EXPO_PUBLIC_API_URL --value https://api.cleanova.in/api --visibility plaintext
 eas env:create --environment production --name EXPO_PUBLIC_POLICIES_URL --value https://cleanova.in/policies --visibility plaintext
 eas env:create --environment production --name EXPO_PUBLIC_FIREBASE_API_KEY --value <from Firebase web config> --visibility plaintext
 # same for EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN, _PROJECT_ID, _STORAGE_BUCKET, _APP_ID, _MESSAGING_SENDER_ID
-# customer-app only:
 eas env:create --environment production --name EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID --value <...apps.googleusercontent.com> --visibility plaintext
-# staff-app only (map in the partner app):
+# washer job map:
 eas env:create --environment production --name GOOGLE_MAPS_ANDROID_API_KEY --value <key> --visibility sensitive
 ```
 
-The Maps Android key must be restricted to "Android apps", with package `com.clean.ova.staff`
+The Maps Android key must be restricted to "Android apps", with package `com.clean.ova.customer`
 and your SHA-1 fingerprint (step 5).
 
 `EXPO_PUBLIC_API_URL` **must** be the `https://` address. A plain `http://` LAN address does not
@@ -125,19 +124,17 @@ Useful commands: `docker compose ps`, `docker compose logs --tail 100 api`, `doc
 
 ## 5. Firebase settings (must be done before store builds)
 
-- Upgrade to the **Blaze** plan (the partner app's phone OTP needs it), and set a budget alert at ₹1,000.
-- Authentication → Sign-in method: enable **Phone** and **Google**.
-- Authentication → Settings → SMS region policy: allow **India** only.
-- Authentication → Phone → **Phone numbers for testing**: add `+91 99999 00001` with code `123456`.
-  Google's reviewers use it for the **partner** app (Play Console → App access). The customer app
-  uses Google sign-in, so reviewers sign in with their own Google account.
-- **Firestore Database → Create database** (Mumbai `asia-south1`, production mode). The partner app's
+- Set a budget alert at ₹1,000 (Blaze plan, for Firestore beyond the free tier).
+- Authentication → Sign-in method: enable **Google**. Phone sign-in is no longer used; you can turn it off.
+- Play reviewers sign in with their own Google account. To let them see the washer side, register
+  a washer with a Google test account you own and approve it in the dashboard; give that account in
+  Play Console → App access.
+- **Firestore Database → Create database** (Mumbai `asia-south1`, production mode). Washer
   registration needs it. Then run `firebase deploy --only firestore:rules` from the repo root. The
   rules in `firestore.rules` block all direct app access, because only the API uses Firestore.
-- Project settings → your Android apps `com.clean.ova.customer` and `com.clean.ova.staff` → add the
+- Project settings → your Android app `com.clean.ova.customer` → add the
   SHA-1 and SHA-256 from `eas credentials`. After the first Play upload, also add the ones from
-  Play Console → **App integrity → App signing**. Without them, Google sign-in fails with DEVELOPER_ERROR, and phone OTP fails too,
-  in store builds.
+  Play Console → **App integrity → App signing**. Without them, Google sign-in fails with DEVELOPER_ERROR in store builds.
 
 ## 6. Owner dashboard
 
@@ -149,19 +146,15 @@ Served by the KVM server at `https://ADMIN_DOMAIN` (section 3), rebuilt on every
 ```
 npm i -g eas-cli
 eas login
-cd clean-ova/staff-app && eas init          # once: gives the partner app its EAS project id
 cd clean-ova/customer-app && eas build --platform android --profile production
-cd clean-ova/staff-app    && eas build --platform android --profile production
 ```
 
-**Google Play** ($25 once). Create two apps: "Clean Ova" and "Clean Ova Partner".
-- Upload each `.aab` to **Internal testing** first, and install it on your phone from the Play link.
+**Google Play** ($25 once). Create one app, "Clean Ova" (car owners and washers).
+- Upload the `.aab` to **Internal testing** first, and install it on your phone from the Play link.
 - Fill in Store listing, Privacy policy URL, App access (test number from section 5), Ads: No,
   Content rating, Target audience 18+, Data safety (phone number, name, approximate and precise
-  location, photos in the partner app, payment info handled by Razorpay), and the Account deletion URL:
+  location, washer photos (camera), payment info handled by Razorpay), and the Account deletion URL:
   `https://admin.cleanova.in/delete-account.html` (served with the dashboard).
-- The partner app uses background location, so fill in the location permission declaration with a
-  short screen recording.
 - New **personal** accounts must run a closed test with 12+ testers for 14 days before Production.
   To launch on 1 January, start that test by **17 December**, or use an Organisation account
   (D-U-N-S number), which skips it.
@@ -173,7 +166,7 @@ eas submit --platform ios
 ```
 - Apple Developer Program enrolment takes 1–2 days (an Organisation needs D-U-N-S).
 - In App Store Connect: privacy nutrition labels, demo account (the test phone number), and
-  in-app account deletion (already built: the "Delete account" link in both apps).
+  in-app account deletion (already built: the "Delete account" link for car owners and for washers).
 - The customer app signs in **only with Google**, so Apple requires **Sign in with Apple** as well
   (App Store guideline 4.8). Add it before the iOS submission; Android is not affected.
 - Add the iOS app in Firebase (bundle id from `app.json`) for phone sign-in on iPhone.
@@ -228,8 +221,7 @@ Growth path:
 
 ```
 cd clean-ova/backend && npm test             # 119 API tests
-cd clean-ova/customer-app && npm test        # store + schedule tests
-cd clean-ova/staff-app && npm test
+cd clean-ova/customer-app && npm test        # car owner + washer store tests, schedule tests
 cd clean-ova/admin-web && npm test
 ```
 
@@ -248,16 +240,16 @@ node scripts/journey-loadtest.mjs --users 500 --washers 60 --api http://127.0.0.
 ```
 The script refuses to run against anything except localhost and the `clean_ova_loadtest` database.
 
-On the Android emulator, without real SMS: add `EXPO_PUBLIC_FIREBASE_AUTH_EMULATOR=10.0.2.2:9099`
-and `EXPO_PUBLIC_API_URL=http://10.0.2.2:5000/api` when starting Expo. The OTP code is printed in
-the emulator terminal. This switch is ignored in store builds.
+On the Android emulator, without a real Google account: add `EXPO_PUBLIC_FIREBASE_AUTH_EMULATOR=10.0.2.2:9099`
+and `EXPO_PUBLIC_API_URL=http://10.0.2.2:5000/api` when starting Expo. "Continue with Google"
+then signs in a test account on the Auth emulator. This switch is ignored in store builds.
 
 ## 11. Timeline (from 24 December)
 
 | By | Do |
 |---|---|
 | 25 Dec | Buy the KVM server and domain; deploy (section 3). Razorpay signup, test keys in `deploy/.env`. Firebase: Blaze, Firestore, test number, dashboard domain authorised. |
-| 26 Dec | Policy page live. Point both apps at `https://API_DOMAIN/api` (EAS env), build, test a full booking with `success@razorpay`. Upload to Play **Internal testing**; start the **Closed test** with 12 testers. |
+| 26 Dec | Policy page live. Point the app at `https://API_DOMAIN/api` (EAS env), build, test a full booking with `success@razorpay`. Upload to Play **Internal testing**; start the **Closed test** with 12 testers. |
 | 27–31 Dec | Testers use the app; fix what they find (customer-app fixes reach phones by EAS Update). Razorpay KYC. |
 | When Razorpay activates | Live keys and live webhook in `deploy/.env`; ₹1 real payment + refund. |
 | Play Production | A **personal** Play account needs the closed test to run 14 days with 12 testers before Production can be requested: started 26 Dec, the earliest is about **9 January**. An **organisation** account skips this and can go to Production as soon as Google's review passes (a few days). |

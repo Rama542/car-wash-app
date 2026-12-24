@@ -7,15 +7,15 @@ import Constants from 'expo-constants';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { PhoneAuthProvider, getIdToken, signInWithCredential } from 'firebase/auth';
-import { app, auth, describeFirebaseError, AUTH_EMULATOR, emulatorVerifier } from './src/services/firebase';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import FirebaseRecaptchaVerifierModal from './src/components/FirebaseRecaptchaVerifierModal';
-import { api, errorMessage, onUnauthorized } from './src/services/api';
-import { clearToken, loadToken, saveToken } from './src/services/session';
-import { store } from './src/store';
-import { authHeaders, staffApi, useGetJobsQuery } from './src/store/staffApi';
-import { authForm, MAX_PHOTOS, signedIn, signedOut, work } from './src/store/slices';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { AUTH_EMULATOR, describeFirebaseError } from '../services/firebase';
+import { currentIdToken, googleAvailable, isCancelled, signInWithGoogle, signOutGoogle } from '../services/google';
+import { errorMessage } from '../services/api';
+import { clearToken, loadToken, saveToken } from '../services/session';
+import { api, onUnauthorized } from './client';
+import { store } from './store';
+import { authHeaders, partnerApi, useGetJobsQuery } from './store/partnerApi';
+import { authForm, MAX_PHOTOS, signedIn, signedOut, work } from './store/slices';
 
 const C = '#11a683';
 const DEFAULT_REGION = { latitude: 12.9716, longitude: 77.5946, latitudeDelta: 0.08, longitudeDelta: 0.08 };
@@ -56,20 +56,19 @@ function JobMap({ job, staffLocation }) {
   </View>;
 }
 
-function Main() {
+function Main({ onExit }) {
   const dispatch = useDispatch();
   const store = useStore();
   const fresh = () => store.getState();
-  const recaptcha = useRef(null);
   const { token, profile } = useSelector(state => state.session);
   const form = useSelector(state => state.authForm);
   const { tab, job, phase, photos, otp, otpError, otpBusy, uploading, staffLocation } = useSelector(state => state.work);
   const { data: jobs = [] } = useGetJobsQuery(tab, { skip: !token });
-  const { mode: authMode, phone: authPhone, code: authCode, verificationId, name: regName, email: regEmail, area: regArea, vehicle: regVehicle, message: authMessage, busy } = form;
+  const { mode: authMode, phone: regPhone, name: regName, email: regEmail, area: regArea, vehicle: regVehicle, message: authMessage, busy } = form;
   const setBusy = value => dispatch(authForm.busyChanged(value));
   const setField = field => value => dispatch(authForm.fieldChanged({ field, value }));
   /** Runs one API call; its result is returned, not kept in the store. Errors are thrown. */
-  const call = (endpoint, arg) => dispatch(staffApi.endpoints[endpoint].initiate(arg, { track: false })).unwrap();
+  const call = (endpoint, arg) => dispatch(partnerApi.endpoints[endpoint].initiate(arg, { track: false })).unwrap();
   // Blocks a second tap while a network action runs (state updates are too slow for fast double taps).
   const inFlight = useRef(false);
   const once = action => async (...args) => {
@@ -81,8 +80,8 @@ function Main() {
   const afterUploadedFor = useRef(null);
 
   const signOut = async () => {
-    dispatch(signedOut()); dispatch(staffApi.util.resetApiState());
-    await Promise.allSettled([clearToken(TOKEN_KEY), AsyncStorage.removeItem(PROFILE_KEY), auth.signOut()]);
+    dispatch(signedOut()); dispatch(partnerApi.util.resetApiState());
+    await Promise.allSettled([clearToken(TOKEN_KEY), AsyncStorage.removeItem(PROFILE_KEY), signOutGoogle()]);
   };
   // Play Store and App Store rule: washers can delete their account inside the app.
   const removeAccount = once(async () => {
@@ -111,7 +110,7 @@ function Main() {
   const load = async (nextTab = fresh().work.tab) => {
     try {
       dispatch(work.tabChanged(nextTab));
-      await dispatch(staffApi.endpoints.getJobs.initiate(nextTab, { subscribe: false, forceRefetch: true })).unwrap();
+      await dispatch(partnerApi.endpoints.getJobs.initiate(nextTab, { subscribe: false, forceRefetch: true })).unwrap();
     } catch (error) {
       if (!error?.sessionExpired) Alert.alert('Could not load jobs', errorMessage(error));
     }
@@ -170,56 +169,50 @@ function Main() {
     return () => { cancelled = true; subscription?.remove(); };
   }, [job?.id, token]);
 
-  const phoneNumber = () => {
-    const digits = String(authPhone).replace(/\D/g, '');
-    const local = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
-    return /^[6-9]\d{9}$/.test(local) ? `+91${local}` : '';
+  const finishSignIn = async data => {
+    if (!data?.token) throw new Error('Sign-in did not complete. Please try again.');
+    await saveToken(TOKEN_KEY, data.token).catch(() => {});
+    await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(data.profile || {})).catch(() => {});
+    dispatch(signedIn({ token: data.token, profile: data.profile || null }));
+    await load('upcoming');
   };
+  const signInMessage = error => (error?.response || error?.isAxiosError ? errorMessage(error) : '') || describeFirebaseError(error) || errorMessage(error);
 
-  const sendOtp = once(async () => {
-    const number = phoneNumber();
-    if (!number) return Alert.alert('Invalid phone', 'Enter a 10-digit Indian mobile number or a full +91 number.');
-    if (authMode === 'register' && (!regName.trim() || !regArea.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regEmail.trim()))) return Alert.alert('Missing details', 'Enter your full name, a valid email and your service area.');
+  // Google sign-in. A Google account that is not a washer yet is taken to the registration form.
+  const googleSignIn = once(async () => {
     try {
       setBusy(true); dispatch(authForm.messageSet(''));
-      const provider = new PhoneAuthProvider(auth);
-      const id = await provider.verifyPhoneNumber(number, AUTH_EMULATOR ? emulatorVerifier : recaptcha.current);
-      dispatch(authForm.otpSent({ verificationId: id, message: `OTP sent to ${number}. It may take a few seconds to arrive.` }));
+      const google = await signInWithGoogle('partner');
+      if (!google) return; // cancelled
+      try {
+        await finishSignIn(await call('firebaseLogin', google.idToken));
+      } catch (error) {
+        const text = errorMessage(error);
+        if (error?.response?.status === 403 && /register as a washer/i.test(text)) { dispatch(authForm.registrationStarted({ name: google.name, email: google.email })); return; }
+        throw error;
+      }
     } catch (error) {
-      dispatch(authForm.messageSet(describeFirebaseError(error)));
-      if (!/cancel/i.test(String(error?.message))) Alert.alert('Could not send OTP', describeFirebaseError(error) || errorMessage(error));
+      if (isCancelled(error)) return;
+      const message = signInMessage(error);
+      dispatch(authForm.messageSet(message));
+      Alert.alert(/pending owner approval/i.test(message) ? 'Waiting for approval' : 'Sign in failed', message);
     } finally { setBusy(false); }
   });
 
-  const submitAuth = once(async () => {
-    if (!verificationId || !/^\d{6}$/.test(authCode.trim())) return Alert.alert('Enter OTP', 'Enter the 6-digit OTP sent to your phone.');
+  const register = once(async () => {
+    if (regName.trim().length < 2 || !regArea.trim()) return Alert.alert('Missing details', 'Enter your full name and your service area.');
+    if (!/^[6-9]\d{9}$/.test(regPhone)) return Alert.alert('Mobile number', 'Enter your 10-digit mobile number. Customers and the owner call you on it.');
     try {
       setBusy(true); dispatch(authForm.messageSet(''));
-      const credential = PhoneAuthProvider.credential(verificationId, authCode.trim());
-      const result = await signInWithCredential(auth, credential);
-      const firebase_id_token = await getIdToken(result.user, true);
-      if (authMode === 'register') {
-        await call('registerWasher', {
-          firebase_id_token,
-          name: regName.trim(),
-          phone: phoneNumber(),
-          email: regEmail.trim() || undefined,
-          area: regArea.trim(),
-          vehicle: regVehicle
-        });
-        dispatch(authForm.registered());
-        return;
-      }
-      const data = await call('firebaseLogin', firebase_id_token);
-      if (!data?.token) throw new Error('Sign-in did not complete. Please try again.');
-      await saveToken(TOKEN_KEY, data.token).catch(() => {});
-      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(data.profile || {})).catch(() => {});
-      dispatch(signedIn({ token: data.token, profile: data.profile || null })); dispatch(authForm.signInCompleted());
-      await load('upcoming');
+      const firebase_id_token = await currentIdToken();
+      if (!firebase_id_token) { dispatch(authForm.backToSignIn()); return Alert.alert('Sign in again', 'Your Google sign-in has ended. Tap Continue with Google again.'); }
+      await call('registerWasher', { firebase_id_token, name: regName.trim(), phone: `+91${regPhone}`, email: regEmail || undefined, area: regArea.trim(), vehicle: regVehicle });
+      dispatch(authForm.registered());
+      await signOutGoogle();
     } catch (error) {
-      const message = (error?.response || error?.isAxiosError ? errorMessage(error) : '') || describeFirebaseError(error) || errorMessage(error);
+      const message = signInMessage(error);
       dispatch(authForm.messageSet(message));
-      Alert.alert(authMode === 'register' ? 'Registration failed' : 'Sign in failed', message);
+      Alert.alert('Registration failed', message);
     } finally { setBusy(false); }
   });
 
@@ -228,7 +221,7 @@ function Main() {
     if (!item?.id) return;
     dispatch(work.jobOpened(item));
     if (item.job_status === 'in_progress') return;
-    Alert.alert('New customer location', item.customer_lat && item.customer_lng ? 'Customer parking is ready on the map. Tap Navigate to start directions.' : 'Customer address is ready. Tap Navigate to open directions.');
+    Alert.alert('New customer location', MAPS_READY && item.customer_lat && item.customer_lng ? 'Customer parking is ready on the map. Tap Navigate to start directions.' : 'Customer address is ready. Tap Navigate to open directions.');
     await requestLocation().catch(() => {});
   };
 
@@ -311,28 +304,25 @@ function Main() {
     } finally { dispatch(work.uploadingChanged(false)); }
   });
 
-  if (!token) return <SafeAreaView style={s.page}>
-    <FirebaseRecaptchaVerifierModal ref={recaptcha} firebaseConfig={app.options} />
-    <ScrollView contentContainerStyle={s.page}>
+  if (!token) return <SafeAreaView style={s.full}>
+    <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+      <Text style={s.back} onPress={onExit}>{'< Clean Ova'}</Text>
       <Text style={s.logo}>Clean Ova Partner</Text>
       <Text style={s.title}>{authMode === 'register' ? 'Washer registration' : 'Washer sign in'}</Text>
-      <Text style={s.note}>{authMode === 'register' ? 'Register once with your mobile number. The owner approves new washers before jobs are assigned.' : 'Sign in with the same mobile number used for registration.'}</Text>
-      {authMode === 'register' && <>
+      {authMode === 'register' ? <>
+        <Text style={s.note}>{`Signed in as ${regEmail || 'your Google account'}. Add your details; the owner approves new washers before jobs are assigned.`}</Text>
         <TextInput style={s.in} placeholder="Full name" value={regName} onChangeText={setField('name')} autoCapitalize="words" maxLength={120} />
-        <TextInput style={s.in} placeholder="Email" value={regEmail} onChangeText={setField('email')} autoCapitalize="none" keyboardType="email-address" maxLength={254} />
+        <TextInput style={s.in} placeholder="Mobile number (10 digits)" value={regPhone} onChangeText={value => dispatch(authForm.phoneChanged(value))} keyboardType="phone-pad" maxLength={10} />
         <TextInput style={s.in} placeholder="Service area, e.g. Whitefield" value={regArea} onChangeText={setField('area')} maxLength={100} />
         <View style={s.row}>{['scooter', 'bike', 'bicycle'].map(item => <Pressable key={item} onPress={() => setField('vehicle')(item)} style={[s.choice, regVehicle === item && s.selected]}><Text style={[s.choiceText, regVehicle === item && s.selectedText]}>{item.toUpperCase()}</Text></Pressable>)}</View>
+        <B title={busy ? 'Sending…' : 'Send registration'} disabled={busy} onPress={register} />
+        <B secondary title="Cancel" disabled={busy} onPress={() => { dispatch(authForm.backToSignIn()); signOutGoogle(); }} />
+      </> : <>
+        <Text style={s.note}>Sign in with your Google account. New washers register once; the owner approves them before jobs are assigned.</Text>
+        <B title={busy ? 'Signing in…' : 'Continue with Google'} disabled={busy} onPress={googleSignIn} />
+        <Text style={s.note}>{AUTH_EMULATOR ? 'Test mode: signs in a test Google account on the local Firebase emulator.' : googleAvailable ? 'No password needed.' : 'Google sign-in works in the installed Clean Ova app, not in Expo Go.'}</Text>
       </>}
-      <TextInput style={s.in} placeholder="Mobile number" value={authPhone} onChangeText={value => dispatch(authForm.phoneChanged(value))} keyboardType="phone-pad" maxLength={16} editable={!verificationId} />
-      {!verificationId
-        ? <B title="Send OTP" disabled={busy} onPress={sendOtp} />
-        : <>
-          <TextInput style={s.in} placeholder="6-digit OTP" value={authCode} onChangeText={value => dispatch(authForm.codeChanged(value))} keyboardType="number-pad" maxLength={6} />
-          <B title={authMode === 'register' ? 'Register washer' : 'Verify and sign in'} disabled={busy} onPress={submitAuth} />
-          <B secondary title="Change number" disabled={busy} onPress={() => dispatch(authForm.numberReset())} />
-        </>}
       {authMessage ? <Text style={s.message}>{authMessage}</Text> : null}
-      <B secondary title={authMode === 'register' ? 'Already registered? Sign in' : 'New washer? Register'} onPress={() => dispatch(authForm.modeToggled())} />
     </ScrollView>
   </SafeAreaView>;
 
@@ -375,6 +365,7 @@ function Main() {
 
   return <SafeAreaView style={s.full}><View style={s.page}>
     <View style={s.jobTop}><Text style={s.logo}>Clean Ova Partner</Text><B secondary title="Sign out" onPress={() => { signOut().catch(() => {}); }} /></View>
+    <Text style={s.back} onPress={onExit}>{'< Switch to car owner'}</Text>
     {profile?.name ? <Text style={s.note}>{profile.name}{profile.area ? ` · ${profile.area}` : ''}</Text> : null}
     <Text style={s.deleteLink} onPress={confirmDeleteAccount}>Delete account</Text>
     <View style={s.tabs}>{['upcoming', 'in_progress', 'completed'].map(item => <Pressable key={item} onPress={() => load(item)}><Text style={[s.tab, tab === item && { color: C }]}>{TAB_LABELS[item]}</Text></Pressable>)}</View>
@@ -412,9 +403,11 @@ const s = StyleSheet.create({
   mapWrap: { height: 240, borderRadius: 18, overflow: 'hidden', backgroundColor: '#dbeafe', borderWidth: 1, borderColor: '#dbe5e2' },
   map: { flex: 1 }, mapNotice: { position: 'absolute', left: 12, right: 12, bottom: 12, backgroundColor: '#fff', padding: 10, borderRadius: 10 },
   mapCard: { backgroundColor: '#fff', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: '#dbe5e2' },
-  mapNoticeText: { fontSize: 12, color: '#475569' }
+  mapNoticeText: { fontSize: 12, color: '#475569' },
+  back: { color: '#087a5d', fontWeight: '700' }
 });
 
-export default function App() {
-  return <Provider store={store}><SafeAreaProvider><Main /></SafeAreaProvider></Provider>;
+/** The washer side of the app. It keeps its own store, so washer and car-owner sessions stay separate. */
+export default function PartnerApp({ onExit }) {
+  return <Provider store={store}><Main onExit={onExit} /></Provider>;
 }

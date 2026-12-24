@@ -8,7 +8,7 @@ Use the Google Cloud project connected to Firebase (`car-wash-2401f`) or another
 
 Create two restricted keys:
 
-1. A mobile map key, restricted to **Maps SDK for Android** and the Android packages `com.clean.ova.customer` and `com.clean.ova.staff`. Add the release SHA-1 certificate fingerprint after the first EAS build.
+1. A mobile map key, restricted to **Maps SDK for Android** and the Android package `com.clean.ova.customer`. Add the release SHA-1 certificate fingerprint after the first EAS build.
 2. A server key, restricted to Routes, Places, and Geocoding APIs. Keep it only in `backend/.env` as `GOOGLE_ROUTES_API_KEY`; never place this key in a mobile app.
 
 Put the mobile map key in both mobile `.env` files:

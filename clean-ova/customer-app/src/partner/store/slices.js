@@ -18,27 +18,32 @@ const sessionSlice = createSlice({
 
 /* ------------------------------ sign-in and registration form ------------------------------ */
 
+// Washers sign in with Google. A Google account with no washer record yet goes to registration:
+// name and email come from Google; the mobile number, area and vehicle are typed in.
 const authFormSlice = createSlice({
   name: 'authForm',
-  initialState: { mode: 'signin', phone: '', code: '', verificationId: '', name: '', email: '', area: '', vehicle: 'bike', message: '', busy: false },
+  initialState: { mode: 'signin', name: '', email: '', phone: '', area: '', vehicle: 'bike', message: '', busy: false },
   reducers: {
     fieldChanged: (state, { payload: { field, value } }) => {
-      if (!['name', 'email', 'area', 'vehicle'].includes(field)) return;
-      state[field] = value;
+      if (!['name', 'area', 'vehicle'].includes(field)) return;
+      state[field] = String(value ?? '');
     },
-    phoneChanged: (state, { payload }) => { state.phone = String(payload).replace(/[^\d+ ]/g, '').slice(0, 16); },
-    codeChanged: (state, { payload }) => { state.code = String(payload).replace(/\D/g, '').slice(0, 6); },
-    otpSent: (state, { payload: { verificationId, message } }) => { state.verificationId = verificationId; state.message = message; },
+    phoneChanged: (state, { payload }) => {
+      // Accept a pasted +91 or leading 0, and keep the 10-digit number.
+      const digits = String(payload).replace(/\D/g, '');
+      state.phone = (digits.length > 10 ? digits.replace(/^(91|0)/, '') : digits).slice(0, 10);
+    },
     messageSet: (state, { payload }) => { state.message = payload || ''; },
     busyChanged: (state, { payload }) => { state.busy = Boolean(payload); },
-    /** "Change number": back to entering the phone number. */
-    numberReset: state => { state.verificationId = ''; state.code = ''; state.message = ''; },
-    modeToggled: state => { state.mode = state.mode === 'register' ? 'signin' : 'register'; state.verificationId = ''; state.code = ''; state.message = ''; },
-    registered: state => {
-      state.mode = 'signin'; state.verificationId = ''; state.code = '';
-      state.message = 'Registration received. The owner must approve your account before you can sign in.';
+    /** Google signed in, but no washer account exists yet: show the registration form. */
+    registrationStarted: (state, { payload: { name = '', email = '' } = {} }) => {
+      state.mode = 'register'; state.name = state.name || name; state.email = email; state.message = '';
     },
-    signInCompleted: state => { state.verificationId = ''; state.code = ''; }
+    backToSignIn: state => { state.mode = 'signin'; state.message = ''; },
+    registered: state => {
+      state.mode = 'signin';
+      state.message = 'Registration received. The owner must approve your account before you can sign in.';
+    }
   }
 });
 

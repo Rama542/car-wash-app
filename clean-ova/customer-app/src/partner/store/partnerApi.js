@@ -1,6 +1,6 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
-import { api } from '../services/api.js';
-import { axiosBaseQuery } from './baseQuery.js';
+import { api } from '../client.js';
+import { axiosBaseQuery } from '../../store/baseQuery.js';
 
 /** Header for the signed-in washer, read from the store at request time. */
 export const authHeaders = token => (token ? { Authorization: `Bearer ${token}` } : {});
@@ -10,8 +10,8 @@ export const authHeaders = token => (token ? { Authorization: `Bearer ${token}` 
  * through axios directly). Job lists are cached per tab, so switching tabs
  * shows the last list at once; starting or completing a job refreshes them.
  */
-export const staffApi = createApi({
-  reducerPath: 'staffApi',
+export const partnerApi = createApi({
+  reducerPath: 'partnerApi',
   baseQuery: axiosBaseQuery(api, { getHeaders: state => authHeaders(state.session.token) }),
   tagTypes: ['Jobs'],
   keepUnusedDataFor: 120,
@@ -36,4 +36,4 @@ export const staffApi = createApi({
   })
 });
 
-export const { useGetJobsQuery } = staffApi;
+export const { useGetJobsQuery } = partnerApi;
