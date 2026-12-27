@@ -1,10 +1,8 @@
-import crypto from 'crypto';
-import { beginReadCommitted, db } from '../config/db.js';
-import { razorpay } from '../config/razorpay.js';
-import { code, otp, paymentSignature } from '../utils/booking.js';
+import { db } from '../config/db.js';
 import { CAR_MODELS, OTHER_MODEL } from '../utils/carDetails.js';
-import { bookingInterval, slotTimingError, VEHICLE_BOOKING_CONFLICT_MESSAGE } from '../utils/vehicleBooking.js';
-import { assertVehicleSlotAvailable, findVehicleBookingConflict } from '../services/vehicleBookingGuard.js';
+import { slotTimingError, VEHICLE_BOOKING_CONFLICT_MESSAGE } from '../utils/vehicleBooking.js';
+import { findVehicleBookingConflict } from '../services/vehicleBookingGuard.js';
+
 
 export async function carModels(req, res, next) {
   try { res.json({ models: CAR_MODELS, other: OTHER_MODEL }); }
