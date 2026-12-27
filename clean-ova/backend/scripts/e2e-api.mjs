@@ -150,6 +150,45 @@ const booking = plate => ({ car_type: 'sedan', car_model: 'Honda City', registra
   check('coupon: an unknown code gives no discount', wrong.data?.valid !== true && !(wrong.data?.summary?.discountPaise > 0), `${wrong.status}`);
 }
 
+// 6. Payment: create, double tap, webhook signatures, verify
+async function payFor(plate, label) {
+  const key = `e2e-${RUN}-${label}`;
+  const created = await call('POST', '/payments/create', { token: ownerToken, body: booking(plate), headers: { 'Idempotency-Key': key } });
+  const again = await call('POST', '/payments/create', { token: ownerToken, body: booking(plate), headers: { 'Idempotency-Key': key } });
+  return { created, again };
+}
+const sendWebhook = (payment, secret) => {
+  const event = JSON.stringify({ id: `evt-${payment.id}-${secret.length}`, merchantTransactionId: payment.merchantTransactionId, status: 'SUCCESS', amountInPaise: Number(payment.amountInPaise), currency: 'INR', bankTransactionId: `bank-${payment.id}` });
+  return call('POST', '/payments/webhooks/sandbox', { raw: event, headers: { 'Content-Type': 'application/json', 'x-cleanova-sandbox-signature': signHmac(event, secret) } });
+};
+const payA = await payFor(plateA, 'A');
+check('payment: payment created with a held booking', payA.created.status === 201 && Boolean(payA.created.data?.id), `${payA.created.status} ${payA.created.data?.error || ''}`);
+check('payment: a double tap returns the same payment', payA.again.data?.id === payA.created.data?.id);
+const [[heldA]] = await db.query('SELECT b.id,b.payment_status,b.booking_state,b.start_otp FROM bookings b WHERE b.registration_plate=?', [plateA]);
+check('payment: booking is reserved and unpaid before the bank confirms', heldA?.payment_status === 'pending' && heldA?.booking_state === 'reserved');
+check('payment: booking has a 4-digit start code', /^\d{4}$/.test(heldA?.start_otp || ''));
+{
+  const sameCar = await call('POST', '/payments/create', { token: ownerToken, body: booking(plateA), headers: { 'Idempotency-Key': `e2e-${RUN}-A2` } });
+  check('payment: the same car cannot be booked twice for one slot', sameCar.status === 409, `${sameCar.status}`);
+  const forged = await sendWebhook(payA.created.data, 'wrong-secret-wrong-secret-0000');
+  check('payment: a webhook with a bad signature is refused', forged.status === 401 || forged.status === 400, `${forged.status}`);
+  const [[still]] = await db.query('SELECT payment_status FROM bookings WHERE id=?', [heldA.id]);
+  check('payment: a forged webhook does not mark the booking paid', still.payment_status === 'pending');
+  const real = await sendWebhook(payA.created.data, process.env.BANK_WEBHOOK_SECRET);
+  check('payment: a correctly signed webhook is accepted', real.status === 200, `${real.status}`);
+  const verified = await call('POST', `/payments/${encodeURIComponent(payA.created.data.id)}/verify`, { token: ownerToken });
+  check('payment: verify reports SUCCESS', verified.status === 200 && verified.data.status === 'SUCCESS', verified.data?.status);
+  const [[paid]] = await db.query('SELECT payment_status,booking_state FROM bookings WHERE id=?', [heldA.id]);
+  check('payment: booking is now paid and confirmed', paid.payment_status === 'paid' && paid.booking_state === 'confirmed');
+  const stranger = await call('POST', '/auth/verify-phone-token', { body: { firebase_id_token: await googleIdToken(`e2e-stranger-${RUN}`, `e2e.stranger.${RUN.toLowerCase()}@example.com`, 'Stranger') } });
+  const peek = await call('GET', `/payments/${encodeURIComponent(payA.created.data.id)}`, { token: stranger.data.token });
+  check("payment: another customer cannot read this payment", peek.status === 404 || peek.status === 403, `${peek.status}`);
+}
+const payB = await payFor(plateB, 'B');
+await sendWebhook(payB.created.data, process.env.BANK_WEBHOOK_SECRET);
+const [[bookingB]] = await db.query('SELECT id,payment_status FROM bookings WHERE registration_plate=?', [plateB]);
+check('payment: second car paid for the same slot', bookingB?.payment_status === 'paid');
+
 await db.end();
 const failed = results.filter(r => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed: ${failed.map(f => f.name).join(' | ')}` : ''}`);
