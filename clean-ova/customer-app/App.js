@@ -396,7 +396,7 @@ export default function App() {
   useEffect(() => { AsyncStorage.getItem(MODE_KEY).then(saved => setMode(saved === 'partner' ? 'partner' : 'customer')).catch(() => setMode('customer')); }, []);
   const choose = next => { setMode(next); AsyncStorage.setItem(MODE_KEY, next).catch(() => {}); };
   if (!mode) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator /></View>;
-  return <SafeAreaProvider>{mode === 'partner'
+  return <SafeAreaProvider><ErrorBoundary key={mode}>{mode === 'partner'
     ? <PartnerApp onExit={() => choose('customer')} />
-    : <Provider store={store}><Main onPartner={() => choose('partner')} /></Provider>}</SafeAreaProvider>;
+    : <Provider store={store}><Main onPartner={() => choose('partner')} /></Provider>}</ErrorBoundary></SafeAreaProvider>;
 }
