@@ -86,6 +86,24 @@ let ownerToken;
   check('sign-in: a car owner cannot open admin pages', notAdmin.status === 403, `${notAdmin.status}`);
 }
 
+// 3. Pincode, prices
+{
+  const yes = await call('POST', '/check-pincode', { body: { pincode: '560067' } });
+  check('pincode: 560067 is served', yes.status === 200 && yes.data.available === true, yes.data.area_name);
+  const no = await call('POST', '/check-pincode', { body: { pincode: '999999' } });
+  check('pincode: 999999 is not served', no.status === 200 && no.data.available === false);
+  const bad = await call('POST', '/check-pincode', { body: { pincode: '12ab' } });
+  check('pincode: a malformed pincode is rejected', bad.status === 422, `${bad.status}`);
+  const sedan = await call('GET', '/get-pricing?car_type=sedan');
+  const rows = Array.isArray(sedan.data) ? sedan.data : [];
+  const [[normal], [deep]] = await Promise.all(['normal', 'deep'].map(s => db.query('SELECT price FROM pricing WHERE car_type=? AND service_type=?', ['sedan', s]).then(r => r[0])));
+  check('pricing: sedan prices match the database', sedan.status === 200 && rows.length === 2 && rows.every(r => r.car_type === 'sedan')
+    && Number(rows.find(r => r.service_type === 'normal')?.price) === Number(normal.price) && Number(rows.find(r => r.service_type === 'deep')?.price) === Number(deep.price),
+    `normal ₹${Number(normal.price)}, deep ₹${Number(deep.price)}`);
+  const injected = await call('GET', '/get-pricing?car_type=lorry');
+  check('pricing: an unknown car type is rejected', injected.status === 422, `${injected.status}`);
+}
+
 await db.end();
 const failed = results.filter(r => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed: ${failed.map(f => f.name).join(' | ')}` : ''}`);
