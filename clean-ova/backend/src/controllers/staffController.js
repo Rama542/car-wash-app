@@ -154,7 +154,8 @@ export async function verifyStartOtp(req, res, next) {
       const lockedUntil = lockMinutes ? new Date(Date.now() + lockMinutes * 60 * 1000) : null;
       await connection.execute('UPDATE bookings SET otp_failed_attempts=?,otp_locked_until=? WHERE id=?', [attempts, lockedUntil, booking.id]);
       await connection.commit();
-      return res.status(lockedUntil ? 429 : 401).json({
+      // 400, not 401: the app treats 401 as an ended session and would sign the washer out.
+      return res.status(lockedUntil ? 429 : 400).json({
         error: lockedUntil
           ? `Too many incorrect OTPs. Try again after ${lockMinutes} minutes.`
           : `Incorrect OTP. ${START_OTP_ATTEMPT_LIMIT - attempts} attempt(s) left.`,
