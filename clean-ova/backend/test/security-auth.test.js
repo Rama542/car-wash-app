@@ -209,6 +209,14 @@ test('start OTP lock is per booking, escalates and is never reset by an expired 
   assert.deepEqual(calls.find(call => /FOR UPDATE/.test(call.sql)).params, [11, 2], 'booking must be scoped to the signed-in washer');
 });
 
+test('a wrong start code is a 400, so the app does not sign the washer out', async () => {
+  const booking = { id: 12, start_otp: '4821', otp_failed_attempts: 0, otp_locked_until: null, job_status: 'assigned', booking_state: 'confirmed', payment_status: 'PAID' };
+  mockDb(sql => (/FOR UPDATE/.test(sql) ? [[booking]] : [{ affectedRows: 1 }]));
+  const res = await run(staff.verifyStartOtp, { user: { id: 2 }, body: { booking_id: 12, entered_otp: '0000' } });
+  assert.equal(res.status, 400);
+  assert.match(res.body.error, /attempt\(s\) left/);
+});
+
 test('a washer cannot start another washer\'s job', async () => {
   mockDb(() => [[]]);
   const res = await run(staff.verifyStartOtp, { user: { id: 2 }, body: { booking_id: 99, entered_otp: '1234' } });
