@@ -104,6 +104,30 @@ let ownerToken;
   check('pricing: an unknown car type is rejected', injected.status === 422, `${injected.status}`);
 }
 
+// 4. Three washers: two approved and active, one approved then deactivated, plus a pending one.
+async function makeWasher(label, { approve = true, deactivate = false } = {}) {
+  const email = `e2e.${label}.${RUN.toLowerCase()}@example.com`;
+  const idToken = await googleIdToken(`e2e-${label}-${RUN}`, email, `E2E ${label}`);
+  const reg = await call('POST', '/staff/register', { body: { firebase_id_token: idToken, name: `E2E ${label}`, phone: `+91${uniqPhone(label.length * 7)}`, email, area: 'Whitefield', vehicle: 'bike' } });
+  const id = Number(reg.data?.staff?.id);
+  if (approve) await call('POST', '/admin/staff/status', { token: admin, body: { staff_id: id, status: 'active' } });
+  if (deactivate) await call('POST', '/admin/staff/status', { token: admin, body: { staff_id: id, status: 'inactive' } });
+  const login = await call('POST', '/auth/firebase', { body: { firebase_id_token: idToken, app_role: 'staff' } });
+  return { id, email, reg, login, token: login.data?.token };
+}
+const w1 = await makeWasher('washer1');
+const w2 = await makeWasher('washer2');
+const inactive = await makeWasher('inactive', { deactivate: true });
+const pending = await makeWasher('pending', { approve: false });
+check('washer: Google registration accepted', w1.reg.status === 201 && w2.reg.status === 201, `${w1.reg.status}`);
+check('washer: approved, active washer signs in', w1.login.status === 200 && Boolean(w1.token), `${w1.login.status}`);
+check('washer: deactivated washer is refused', inactive.login.status === 403, `${inactive.login.status} ${inactive.login.data?.error || ''}`);
+check('washer: washer waiting for approval is refused', pending.login.status === 403 && /pending/i.test(pending.login.data?.error), `${pending.login.status}`);
+{
+  const asAdmin = await call('GET', '/admin/bookings', { token: w1.token });
+  check('washer: a washer cannot open admin pages', asAdmin.status === 403, `${asAdmin.status}`);
+}
+
 await db.end();
 const failed = results.filter(r => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed: ${failed.map(f => f.name).join(' | ')}` : ''}`);
