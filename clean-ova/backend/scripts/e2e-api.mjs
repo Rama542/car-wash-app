@@ -69,6 +69,23 @@ const JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDB
   check('seed: prices for hatchback, sedan and suv', ['hatchback', 'sedan', 'suv'].every(car => price(car, 'normal') > 0 && price(car, 'deep') > 0));
 }
 
+// 2. Car owner sign-in (Google through Firebase)
+const ownerEmail = `e2e.owner.${RUN.toLowerCase()}@example.com`;
+let ownerToken;
+{
+  const bad = await call('POST', '/auth/verify-phone-token', { body: { firebase_id_token: 'not-a-real-firebase-token-0000000000' } });
+  check('sign-in: a fake Firebase token is rejected', bad.status === 401 || bad.status === 422, `${bad.status}`);
+  const res = await call('POST', '/auth/verify-phone-token', { body: { firebase_id_token: await googleIdToken(`e2e-owner-${RUN}`, ownerEmail, 'E2E Owner') } });
+  ownerToken = res.data?.token;
+  check('sign-in: car owner Google sign-in gives a session', res.status === 200 && Boolean(ownerToken) && res.data.role === 'customer', `${res.status}`);
+  const [[user]] = await db.query('SELECT id,email,google_uid FROM users WHERE email=?', [ownerEmail]);
+  check('sign-in: user row created with Google id and no phone needed', Boolean(user?.google_uid));
+  const noToken = await call('GET', '/payments/history');
+  check('sign-in: a request without a session is refused', noToken.status === 401, `${noToken.status}`);
+  const notAdmin = await call('GET', '/admin/bookings', { token: ownerToken });
+  check('sign-in: a car owner cannot open admin pages', notAdmin.status === 403, `${notAdmin.status}`);
+}
+
 await db.end();
 const failed = results.filter(r => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed: ${failed.map(f => f.name).join(' | ')}` : ''}`);
