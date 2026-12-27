@@ -78,7 +78,8 @@ export const makeStore = () => {
   const store = configureStore({
     reducer: { auth: authSlice.reducer, ui: uiSlice.reducer, [adminApi.reducerPath]: adminApi.reducer },
     preloadedState: { auth: { token } },
-    middleware: getDefault => getDefault().concat(adminApi.middleware)
+    // Dev-only checks: the bookings list holds up to 500 rows, so allow them more time before warning.
+    middleware: getDefault => getDefault({ serializableCheck: { warnAfter: 200 }, immutableCheck: { warnAfter: 200 } }).concat(adminApi.middleware)
   });
   setupListeners(store.dispatch);
   // Any 401 from the API (expired token, admin removed from ADMIN_EMAILS) returns to the login screen.
