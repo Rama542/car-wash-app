@@ -204,6 +204,49 @@ check('payment: second car paid for the same slot', bookingB?.payment_status ===
   check('admin: bookings list shows booking A with washer 1', rows.some(r => Number(r.id) === Number(heldA.id) && Number(r.staff_id) === w1.id));
 }
 
+// 8. Washer job: start code, photos, complete
+{
+  const jobs = await call('GET', '/staff/jobs?status=upcoming', { token: w1.token });
+  const job = (Array.isArray(jobs.data) ? jobs.data : []).find(j => Number(j.id) === Number(heldA.id));
+  check('job: washer 1 sees booking A in Upcoming', jobs.status === 200 && Boolean(job), `${jobs.status}`);
+  check('job: the job list never shows the start code', job && !Object.keys(job).some(k => /otp/i.test(k) && job[k]));
+  check('job: washer sees the customer contact number', job && /9876543210/.test(String(job.contact_phone || job.customer_phone || '')));
+  const other = await call('GET', '/staff/jobs?status=upcoming', { token: w2.token });
+  check("job: washer 2 does not see washer 1's job", !(Array.isArray(other.data) ? other.data : []).some(j => Number(j.id) === Number(heldA.id)));
+  const wrongCode = heldA.start_otp === '0000' ? '1111' : '0000';
+  const wrong = await call('POST', '/staff/verify-otp', { token: w1.token, body: { booking_id: heldA.id, entered_otp: wrongCode } });
+  check('start code: a wrong code is refused with 400', wrong.status === 400, `${wrong.status} ${wrong.data?.error || ''}`);
+  const thief = await call('POST', '/staff/verify-otp', { token: w2.token, body: { booking_id: heldA.id, entered_otp: heldA.start_otp } });
+  check("start code: another washer cannot start this job", thief.status === 404 || thief.status === 403, `${thief.status}`);
+  const right = await call('POST', '/staff/verify-otp', { token: w1.token, body: { booking_id: heldA.id, entered_otp: heldA.start_otp } });
+  check('start code: the right code starts the wash', right.status === 200, `${right.status} ${right.data?.error || ''}`);
+  const [[started]] = await db.query('SELECT job_status,otp_verified_at FROM bookings WHERE id=?', [heldA.id]);
+  check('start code: job is in_progress with the time recorded', started.job_status === 'in_progress' && Boolean(started.otp_verified_at));
+  const replay = await call('POST', '/staff/verify-otp', { token: w1.token, body: { booking_id: heldA.id, entered_otp: heldA.start_otp } });
+  check('start code: the code cannot be used again', replay.status >= 400, `${replay.status}`);
+
+  const early = await call('POST', '/staff/complete-job', { token: w1.token, body: { booking_id: heldA.id } });
+  check('complete: refused before photos are uploaded', early.status >= 400, `${early.status}`);
+  const photos = phase => { const form = new FormData(); form.append('booking_id', String(heldA.id)); form.append('phase', phase); for (let i = 0; i < 4; i += 1) form.append('photos', new Blob([JPEG], { type: 'image/jpeg' }), `${phase}-${i}.jpg`); return form; };
+  const fake = new FormData(); fake.append('booking_id', String(heldA.id)); fake.append('phase', 'before'); fake.append('photos', new Blob([Buffer.from('not an image at all')], { type: 'image/jpeg' }), 'fake.jpg');
+  const notImage = await call('POST', '/staff/upload-photos', { token: w1.token, body: fake });
+  check('photos: a file that is not really an image is refused', notImage.status === 422 || notImage.status === 400, `${notImage.status}`);
+  const before = await call('POST', '/staff/upload-photos', { token: w1.token, body: photos('before') });
+  check('photos: 4 before photos uploaded (multipart)', before.status === 200, `${before.status} ${before.data?.error || ''}`);
+  const after = await call('POST', '/staff/upload-photos', { token: w1.token, body: photos('after') });
+  check('photos: 4 after photos uploaded', after.status === 200, `${after.status}`);
+  const [[stored]] = await db.query('SELECT before_photos,after_photos FROM bookings WHERE id=?', [heldA.id]);
+  const urls = [...(stored.before_photos || []), ...(stored.after_photos || [])].map(String);
+  check('photos: database holds 8 photo URLs, not image data', urls.length === 8 && urls.every(u => /^(https?:\/\/|\/uploads\/)/.test(u) && !u.startsWith('data:') && u.length < 500), urls[0]);
+  const done = await call('POST', '/staff/complete-job', { token: w1.token, body: { booking_id: heldA.id, staff_remarks: 'E2E wash done' } });
+  check('complete: job completed (push notice runs without error)', done.status === 200, `${done.status} ${done.data?.error || ''}`);
+  const [[final]] = await db.query('SELECT job_status,staff_remarks FROM bookings WHERE id=?', [heldA.id]);
+  check('complete: database shows completed with remarks', final.job_status === 'completed' && final.staff_remarks === 'E2E wash done');
+  const history = await call('GET', '/payments/history', { token: ownerToken });
+  const mine = (Array.isArray(history.data) ? history.data : []).find(p => p.id === payA.created.data.id);
+  check('customer: My bookings shows the wash as completed', mine?.jobStatus === 'completed', mine?.jobStatus);
+}
+
 await db.end();
 const failed = results.filter(r => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed: ${failed.map(f => f.name).join(' | ')}` : ''}`);
