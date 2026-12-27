@@ -189,6 +189,21 @@ await sendWebhook(payB.created.data, process.env.BANK_WEBHOOK_SECRET);
 const [[bookingB]] = await db.query('SELECT id,payment_status FROM bookings WHERE registration_plate=?', [plateB]);
 check('payment: second car paid for the same slot', bookingB?.payment_status === 'paid');
 
+// 7. Owner assigns washers: double-booking shield
+{
+  const a = await call('POST', '/admin/assign-staff', { token: admin, body: { booking_id: heldA.id, staff_id: w1.id } });
+  check('assign: washer 1 → booking A at 10:00', a.status === 200, `${a.status} ${a.data?.error || ''}`);
+  const clash = await call('POST', '/admin/assign-staff', { token: admin, body: { booking_id: bookingB.id, staff_id: w1.id } });
+  check('assign: washer 1 → booking B at the same 10:00 is refused with 409', clash.status === 409, `${clash.status} ${clash.data?.error || ''}`);
+  const off = await call('POST', '/admin/assign-staff', { token: admin, body: { booking_id: bookingB.id, staff_id: inactive.id } });
+  check('assign: a deactivated washer cannot be assigned', off.status === 422, `${off.status}`);
+  const b = await call('POST', '/admin/assign-staff', { token: admin, body: { booking_id: bookingB.id, staff_id: w2.id } });
+  check('assign: washer 2 → booking B works', b.status === 200, `${b.status}`);
+  const list = await call('GET', '/admin/bookings', { token: admin });
+  const rows = Array.isArray(list.data) ? list.data : list.data?.bookings || [];
+  check('admin: bookings list shows booking A with washer 1', rows.some(r => Number(r.id) === Number(heldA.id) && Number(r.staff_id) === w1.id));
+}
+
 await db.end();
 const failed = results.filter(r => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed: ${failed.map(f => f.name).join(' | ')}` : ''}`);
