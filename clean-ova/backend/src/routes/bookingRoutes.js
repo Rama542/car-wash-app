@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { CAR_MODELS, formatPlate, OTHER_MODEL, validCarModel } from '../utils/carDetails.js';
-import { availability, carModels, checkPincode, createOrder, pricing, verifyPayment } from '../controllers/bookingController.js';
+import { availability, carModels, checkPincode, pricing } from '../controllers/bookingController.js';
 import { requireAuth } from '../middleware/auth.js';
 import { SLOT_TIME_PATTERN } from '../utils/vehicleBooking.js';
 import { validate } from '../middleware/validate.js';
@@ -47,12 +47,7 @@ r.post('/check-slot-availability', requireAuth('customer'), validate(z.object({
     context.addIssue({ code: z.ZodIssueCode.custom, path: ['registration_plate'], message: 'Enter a valid registration plate such as KA 03 MN 4521.' });
   }
 })), availability);
-r.post('/create-razorpay-order', requireAuth('customer'), validate(legacyBooking), createOrder);
-r.post('/verify-payment', requireAuth('customer'), validate(z.object({
-  razorpay_order_id: z.string(),
-  razorpay_payment_id: z.string(),
-  razorpay_signature: z.string()
-})), verifyPayment);
+// Payments go through /api/payments (Razorpay Payment Links, verified on the server).
 
 export { CAR_MODELS, OTHER_MODEL };
 export default r;
