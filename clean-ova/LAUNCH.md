@@ -240,6 +240,13 @@ node scripts/journey-loadtest.mjs --users 500 --washers 60 --api http://127.0.0.
 ```
 The script refuses to run against anything except localhost and the `clean_ova_loadtest` database.
 
+End-to-end API test (56 checks: Google sign-in, pincode, prices, slots, coupon, payment and
+webhook signatures, double-booking 409, washer approval, start code, photos, completion). Same
+emulators and test API as above, then:
+```
+DB_NAME=clean_ova_loadtest BANK_WEBHOOK_SECRET=<same as the API> node scripts/e2e-api.mjs --api http://127.0.0.1:5055/api
+```
+
 On the Android emulator, without a real Google account: add `EXPO_PUBLIC_FIREBASE_AUTH_EMULATOR=10.0.2.2:9099`
 and `EXPO_PUBLIC_API_URL=http://10.0.2.2:5000/api` when starting Expo. "Continue with Google"
 then signs in a test account on the Auth emulator. This switch is ignored in store builds.
