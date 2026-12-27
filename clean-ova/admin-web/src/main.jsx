@@ -118,6 +118,7 @@ function AssignDialog({ booking, staff, onClose, onDone }) {
   const submit = event => {
     event.preventDefault();
     if (!staffId) return;
+    setError('');
     run(async () => {
       try { await assignStaff({ booking_id: booking.id, staff_id: Number(staffId) }).unwrap(); onDone(); }
       catch (err) {
@@ -129,7 +130,7 @@ function AssignDialog({ booking, staff, onClose, onDone }) {
   };
   return <Modal title={`Assign ${booking.booking_code}`} onClose={onClose}>
     <form className="form" onSubmit={submit}>
-      <label>Washer<select value={staffId} onChange={event => setStaffId(event.target.value)} required>
+      <label>Washer<select value={staffId} onChange={event => { setStaffId(event.target.value); setError(''); }} required>
         {!eligible.length && <option value="">No approved, active washers</option>}
         {eligible.map(item => <option key={item.id} value={item.id}>{item.name} · {item.open_bookings} open jobs{item.area ? ` · ${item.area}` : ''}</option>)}
       </select></label>
