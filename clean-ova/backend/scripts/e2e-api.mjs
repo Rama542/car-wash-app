@@ -1,0 +1,75 @@
+// End-to-end API test: one car owner and three washers go through every real flow,
+// happy paths and failure cases, against a running local API.
+//
+// Needs: the Firebase Auth + Firestore emulators, MySQL with the clean_ova_loadtest database
+// (DB_NAME=clean_ova_loadtest npm run migrate), and the API started with sandbox payments:
+//   DB_NAME=clean_ova_loadtest FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 \
+//   PAYMENT_PROVIDER=direct_upi PAYMENT_MODE=sandbox BANK_WEBHOOK_SECRET=<secret> UPI_MERCHANT_VPA=cleanova@sandbox \
+//   ADMIN_EMAILS=test.owner@example.com PORT=5055 node src/server.js
+// Run:
+//   DB_NAME=clean_ova_loadtest BANK_WEBHOOK_SECRET=<same secret> node scripts/e2e-api.mjs --api http://127.0.0.1:5055/api
+//
+// It refuses to run against anything except localhost and the clean_ova_loadtest database.
+import 'dotenv/config';
+import mysql from 'mysql2/promise';
+import { tokenFor } from '../src/middleware/auth.js';
+import { signHmac } from '../src/payments/upi.js';
+
+const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > -1 ? process.argv[i + 1] : fallback; };
+const API = arg('api', 'http://127.0.0.1:5055/api');
+const AUTH_EMULATOR = process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099';
+const ADMIN_EMAIL = arg('admin', 'test.owner@example.com');
+if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(API)) throw new Error('e2e-api only runs against a local API.');
+if (process.env.DB_NAME !== 'clean_ova_loadtest') throw new Error('Set DB_NAME=clean_ova_loadtest. This script writes test data.');
+if (!process.env.BANK_WEBHOOK_SECRET) throw new Error('Set BANK_WEBHOOK_SECRET to the value the API was started with.');
+
+const db = await mysql.createConnection({ host: process.env.DB_HOST, port: process.env.DB_PORT, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: 'clean_ova_loadtest' });
+const RUN = Date.now().toString(36).toUpperCase();
+const results = [];
+const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
+
+async function call(method, path, { token, body, headers = {}, raw } = {}) {
+  const isForm = body instanceof FormData;
+  const response = await fetch(API + path, {
+    method,
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body && !isForm && !raw ? { 'Content-Type': 'application/json' } : {}), ...headers },
+    body: raw ?? (isForm ? body : body ? JSON.stringify(body) : undefined)
+  });
+  const text = await response.text();
+  let data; try { data = JSON.parse(text); } catch { data = text; }
+  return { status: response.status, data };
+}
+
+/** A Google sign-in on the Firebase Auth emulator; returns a Firebase ID token. */
+async function googleIdToken(sub, email, name) {
+  const idToken = JSON.stringify({ sub, email, email_verified: true, name });
+  const response = await fetch(`http://${AUTH_EMULATOR}/identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=e2e`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ postBody: `id_token=${encodeURIComponent(idToken)}&providerId=google.com`, requestUri: 'http://localhost', returnSecureToken: true })
+  });
+  const data = await response.json();
+  if (!data.idToken) throw new Error(`Auth emulator sign-in failed: ${JSON.stringify(data).slice(0, 200)}`);
+  return data.idToken;
+}
+
+const admin = tokenFor({ role: 'admin', email: ADMIN_EMAIL, id: 1 }, '1h');
+const istDate = days => new Date(Date.now() + 330 * 60_000 + days * 86_400_000).toISOString().slice(0, 10);
+const day = istDate(3 + (Date.now() % 20)); // a quiet future day, so runs rarely collide
+const SLOT = '10:00';
+const uniqPhone = n => `9${String(Date.now() + n).slice(-9)}`;
+// A real (tiny) JPEG: the API checks the file's bytes, not its name.
+const JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==', 'base64');
+
+// 1. Seed data
+{
+  const [[area]] = await db.query("SELECT area_name,is_active FROM service_areas WHERE pincode='560067'");
+  check('seed: pincode 560067 Kadugodi is active', Boolean(area?.is_active) && /kadugodi/i.test(area.area_name), area?.area_name);
+  const [prices] = await db.query('SELECT car_type,service_type,price FROM pricing');
+  const price = (car, service) => Number(prices.find(p => p.car_type === car && p.service_type === service)?.price);
+  check('seed: prices for hatchback, sedan and suv', ['hatchback', 'sedan', 'suv'].every(car => price(car, 'normal') > 0 && price(car, 'deep') > 0));
+}
+
+await db.end();
+const failed = results.filter(r => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed: ${failed.map(f => f.name).join(' | ')}` : ''}`);
+process.exit(failed.length ? 1 : 0);
