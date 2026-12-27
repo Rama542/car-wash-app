@@ -128,6 +128,28 @@ check('washer: washer waiting for approval is refused', pending.login.status ===
   check('washer: a washer cannot open admin pages', asAdmin.status === 403, `${asAdmin.status}`);
 }
 
+// 5. Slots and coupon
+// Plates need letters in the series (KA 51 QX 1234), so build the series from random letters.
+const letters = () => Array.from({ length: 2 }, () => 'ABCDEFGHJKLMNPRSTUVWXYZ'[Math.floor(Math.random() * 23)]).join('');
+const digits = () => String(1000 + Math.floor(Math.random() * 9000));
+const plateA = `KA 51 ${letters()} ${digits()}`;
+const plateB = `KA 52 ${letters()} ${digits()}`;
+const booking = plate => ({ car_type: 'sedan', car_model: 'Honda City', registration_plate: plate, service_type: 'normal', pincode: '560067', address: '12 E2E Test Road, Whitefield', contact_phone: '9876543210', latitude: 12.99, longitude: 77.75, booking_date: day, time_slot: SLOT });
+{
+  const slot = await call('POST', '/check-slot-availability', { token: ownerToken, body: { date: day, time_slot: SLOT, pincode: '560067', registration_plate: plateA } });
+  check('slots: a free slot shows capacity', slot.status === 200 && slot.data.available === true && slot.data.remaining >= 2, `remaining ${slot.data.remaining}`);
+  const odd = await call('POST', '/check-slot-availability', { token: ownerToken, body: { date: day, time_slot: '10:07', pincode: '560067', registration_plate: plateA } });
+  check('slots: a slot not on the half hour is rejected', odd.status === 422, `${odd.status}`);
+  const code = `E2E${RUN}`.slice(0, 20);
+  const created = await call('POST', '/admin/coupons', { token: admin, body: { code, discount_type: 'percentage', discount_percent: 10, is_active: true } });
+  check('coupon: owner creates a 10% coupon', created.status === 201 || created.status === 200, `${created.status} ${created.data?.error || ''}`);
+  const good = await call('POST', '/coupons/validate', { token: ownerToken, body: { ...booking(plateA), coupon_code: code } });
+  const s = good.data?.summary || {};
+  check('coupon: 10% off is applied on the bill', good.status === 200 && good.data.valid === true && s.discountPaise === Math.round(s.serviceAmountPaise / 10), `₹${s.serviceAmountPaise / 100} − ₹${s.discountPaise / 100}`);
+  const wrong = await call('POST', '/coupons/validate', { token: ownerToken, body: { ...booking(plateA), coupon_code: 'NOSUCHCODE' } });
+  check('coupon: an unknown code gives no discount', wrong.data?.valid !== true && !(wrong.data?.summary?.discountPaise > 0), `${wrong.status}`);
+}
+
 await db.end();
 const failed = results.filter(r => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed: ${failed.map(f => f.name).join(' | ')}` : ''}`);
