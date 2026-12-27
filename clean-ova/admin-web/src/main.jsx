@@ -114,12 +114,13 @@ function AssignDialog({ booking, staff, onClose, onDone }) {
   const [staffId, setStaffId] = useState(String(booking.staff_id || eligible[0]?.id || ''));
   const [assignStaff] = useAssignStaffMutation();
   const [busy, run] = useBusy();
+  const [error, setError] = useState('');
   const submit = event => {
     event.preventDefault();
     if (!staffId) return;
     run(async () => {
       try { await assignStaff({ booking_id: booking.id, staff_id: Number(staffId) }).unwrap(); onDone(); }
-      catch (error) { alert(errorText(error)); }
+      catch (err) { setError(errorText(err)); }
     });
   };
   return <Modal title={`Assign ${booking.booking_code}`} onClose={onClose}>
@@ -128,6 +129,7 @@ function AssignDialog({ booking, staff, onClose, onDone }) {
         {!eligible.length && <option value="">No approved, active washers</option>}
         {eligible.map(item => <option key={item.id} value={item.id}>{item.name} · {item.open_bookings} open jobs{item.area ? ` · ${item.area}` : ''}</option>)}
       </select></label>
+      {error && <p className="form-error" role="alert">{error}</p>}
       <div className="form-actions"><button type="submit" className="primary" disabled={busy || !staffId}>{busy ? 'Assigning…' : 'Assign washer'}</button></div>
     </form>
   </Modal>;
