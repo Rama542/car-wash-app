@@ -374,6 +374,23 @@ const s = StyleSheet.create({
 // The side last used is remembered, so a washer opens straight into their jobs.
 const MODE_KEY = 'clean-ova-app-mode';
 
+/** Catches a screen that fails to draw, so the app shows "Try again" instead of a blank screen. */
+class ErrorBoundary extends React.Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error) { if (__DEV__) console.error('Clean Ova screen error', error); }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14, backgroundColor: '#f6fbf9' }}>
+      <Text style={{ fontSize: 20, fontWeight: '800', color: '#0f172a' }}>Something went wrong</Text>
+      <Text style={{ color: '#475569', textAlign: 'center' }}>Your bookings and sign-in are safe. Tap below to reload this screen.</Text>
+      <Pressable accessibilityRole="button" onPress={() => this.setState({ failed: false })} style={{ backgroundColor: '#10a37f', paddingVertical: 14, paddingHorizontal: 28, borderRadius: 14 }}>
+        <Text style={{ color: '#fff', fontWeight: '800' }}>Try again</Text>
+      </Pressable>
+    </View>;
+  }
+}
+
 export default function App() {
   const [mode, setMode] = React.useState(null);
   useEffect(() => { AsyncStorage.getItem(MODE_KEY).then(saved => setMode(saved === 'partner' ? 'partner' : 'customer')).catch(() => setMode('customer')); }, []);
