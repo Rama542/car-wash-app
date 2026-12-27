@@ -120,7 +120,11 @@ function AssignDialog({ booking, staff, onClose, onDone }) {
     if (!staffId) return;
     run(async () => {
       try { await assignStaff({ booking_id: booking.id, staff_id: Number(staffId) }).unwrap(); onDone(); }
-      catch (err) { setError(errorText(err)); }
+      catch (err) {
+        // 409: the washer already has a job in this slot, or the booking changed meanwhile.
+        const text = errorText(err);
+        setError((err?.status ?? err?.response?.status) === 409 ? `Not assigned: ${text}. Pick another washer.` : text);
+      }
     });
   };
   return <Modal title={`Assign ${booking.booking_code}`} onClose={onClose}>
