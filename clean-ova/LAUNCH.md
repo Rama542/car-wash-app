@@ -247,6 +247,14 @@ emulators and test API as above, then:
 DB_NAME=clean_ova_loadtest BANK_WEBHOOK_SECRET=<same as the API> node scripts/e2e-api.mjs --api http://127.0.0.1:5055/api
 ```
 
+Security regression test (48 checks: other users' bookings and payments, admin lock, forged and
+`alg:none` tokens, SQL injection payloads, bad input, non-image uploads, webhook signatures,
+start-code lockout, error hiding, CORS, sign-in rate limit). Run it last: it uses up the sign-in
+rate limit on the test API for 15 minutes.
+```
+DB_NAME=clean_ova_loadtest BANK_WEBHOOK_SECRET=<same as the API> node scripts/security-e2e.mjs --api http://127.0.0.1:5055/api
+```
+
 On the Android emulator, without a real Google account: add `EXPO_PUBLIC_FIREBASE_AUTH_EMULATOR=10.0.2.2:9099`
 and `EXPO_PUBLIC_API_URL=http://10.0.2.2:5000/api` when starting Expo. "Continue with Google"
 then signs in a test account on the Auth emulator. This switch is ignored in store builds.
