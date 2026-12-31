@@ -181,6 +181,21 @@ check('setup: paid booking for customer A assigned to washer 1', created.status 
   check('input: 5,000-character washer remarks → 4xx', refused(remarks.status), `${remarks.status}`);
 }
 
+// 5. Webhooks and start codes
+{
+  const forged = JSON.stringify({ id: `evt-forged-${RUN}`, merchantTransactionId: payment.merchantTransactionId, status: 'SUCCESS', amountInPaise: 1, currency: 'INR' });
+  const res = await call('POST', '/payments/webhooks/sandbox', { raw: forged, headers: { 'Content-Type': 'application/json', 'x-cleanova-sandbox-signature': '0'.repeat(64) } });
+  check('webhook: wrong signature refused', res.status === 401 || res.status === 400, `${res.status}`);
+  const unsigned = await call('POST', '/payments/webhooks/sandbox', { raw: forged, headers: { 'Content-Type': 'application/json' } });
+  check('webhook: missing signature refused', unsigned.status === 401 || unsigned.status === 400, `${unsigned.status}`);
+  const wrong = bookingA.start_otp === '0000' ? '1111' : '0000';
+  let last;
+  for (let i = 0; i < 6; i++) last = await call('POST', '/staff/verify-otp', { token: w1.token, body: { booking_id: bookingA.id, entered_otp: wrong } });
+  check('start code: repeated wrong codes lock the job (429)', last.status === 429, `${last.status}`);
+  const right = await call('POST', '/staff/verify-otp', { token: w1.token, body: { booking_id: bookingA.id, entered_otp: bookingA.start_otp } });
+  check('start code: even the right code is refused while locked', right.status === 429, `${right.status}`);
+}
+
 await db.end();
 const failed = results.filter(r => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} security checks passed`);
