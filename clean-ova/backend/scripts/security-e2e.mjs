@@ -110,6 +110,27 @@ check('setup: paid booking for customer A assigned to washer 1', created.status 
   check("IDOR: washer 2 cannot upload photos to washer 1's job", refused(up2.status), `${up2.status}`);
 }
 
+// 2. Admin lock
+{
+  const none = await call('GET', '/admin/bookings');
+  check('admin: no token → 401', none.status === 401, `${none.status}`);
+  const asCustomer = await call('GET', '/admin/bookings', { token: tokenA });
+  check('admin: customer token → 403', asCustomer.status === 403, `${asCustomer.status}`);
+  const asWasher = await call('GET', '/admin/bookings', { token: w1.token });
+  check('admin: washer token → 403', asWasher.status === 403, `${asWasher.status}`);
+  const forged = jwt.sign({ role: 'admin', email: ADMIN_EMAIL, id: 1 }, 'not-the-server-secret-not-the-server-secret', { expiresIn: '1h' });
+  const asForged = await call('GET', '/admin/bookings', { token: forged });
+  check('admin: token signed with a wrong secret → 401', asForged.status === 401, `${asForged.status}`);
+  const notListed = tokenFor({ role: 'admin', email: 'someone.else@example.com', id: 1 }, '1h');
+  const asOutsider = await call('GET', '/admin/bookings', { token: notListed });
+  check('admin: validly signed admin token for an email not in ADMIN_EMAILS → refused', refused(asOutsider.status), `${asOutsider.status}`);
+  const noneAlg = `${Buffer.from('{"alg":"none","typ":"JWT"}').toString('base64url')}.${Buffer.from(JSON.stringify({ role: 'admin', email: ADMIN_EMAIL, id: 1 })).toString('base64url')}.`;
+  const asNone = await call('GET', '/admin/bookings', { token: noneAlg });
+  check('admin: unsigned "alg:none" token → 401', asNone.status === 401, `${asNone.status}`);
+  const staffLogin = await call('POST', '/auth/firebase', { body: { firebase_id_token: await googleIdToken(`sec-adm-${RUN}`, `sec.notadmin.${RUN.toLowerCase()}@example.com`, 'Not Admin'), app_role: 'admin' } });
+  check('admin: Google sign-in as admin with an unlisted email is refused', staffLogin.status === 403, `${staffLogin.status}`);
+}
+
 await db.end();
 const failed = results.filter(r => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} security checks passed`);
