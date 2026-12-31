@@ -206,6 +206,16 @@ check('setup: paid booking for customer A assigned to washer 1', created.status 
   check('CORS: an unknown website is not allowed', cors.headers.get('access-control-allow-origin') !== 'https://evil.example.com' && cors.headers.get('access-control-allow-origin') !== '*', cors.headers.get('access-control-allow-origin') || 'no header');
 }
 
+// 7. Rate limit (last: this blocks sign-in from this IP for 15 minutes on the test API)
+{
+  let limited = null;
+  for (let i = 0; i < 80 && !limited; i++) {
+    const res = await call('POST', '/auth/verify-phone-token', { body: { firebase_id_token: `bot-${i}-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx` } });
+    if (res.status === 429) limited = i + 1;
+  }
+  check('rate limit: a bot hammering sign-in gets 429', Boolean(limited), limited ? `after ${limited} tries` : 'never limited');
+}
+
 await db.end();
 const failed = results.filter(r => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} security checks passed`);
