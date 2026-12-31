@@ -131,6 +131,24 @@ check('setup: paid booking for customer A assigned to washer 1', created.status 
   check('admin: Google sign-in as admin with an unlisted email is refused', staffLogin.status === 403, `${staffLogin.status}`);
 }
 
+// 3. SQL injection payloads are treated as data
+{
+  const sqli = "560067' OR '1'='1";
+  const pin = await call('POST', '/check-pincode', { body: { pincode: sqli } });
+  check('SQLi: pincode payload rejected by validation', pin.status === 422 || pin.status === 400, `${pin.status}`);
+  const coupon = await call('POST', '/coupons/validate', { token: tokenA, body: { ...booking(plate()), coupon_code: "' OR '1'='1" } });
+  check('SQLi: coupon payload gives no discount and no server error', coupon.status < 500 && !(coupon.data?.summary?.discountPaise > 0) && noLeak(coupon.data), `${coupon.status}`);
+  const [[{ total }]] = await db.query('SELECT COUNT(*) AS total FROM coupons');
+  const search = await call('GET', `/admin/coupons?q=${encodeURIComponent("x' OR 1=1 -- ")}&envelope=1`, { token: admin });
+  check('SQLi: coupon search payload matches nothing instead of everything', search.status === 200 && (total === 0 || search.data.total < total), `${search.data?.total}/${total}`);
+  const wild = await call('GET', `/admin/coupons?q=${encodeURIComponent('%')}&envelope=1`, { token: admin });
+  check('SQLi: a "%" search is a literal, not a wildcard', wild.status === 200 && (total === 0 || wild.data.total < total), `${wild.data?.total}/${total}`);
+  const plateSqli = await call('POST', '/check-slot-availability', { token: tokenA, body: { date: day, time_slot: SLOT, pincode: '560067', registration_plate: "KA01AB1234'; DROP TABLE bookings;--" } });
+  check('SQLi: plate payload rejected', refused(plateSqli.status), `${plateSqli.status}`);
+  const [[still]] = await db.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema='clean_ova_loadtest' AND table_name='bookings'");
+  check('SQLi: bookings table still exists', Number(still.n) === 1);
+}
+
 await db.end();
 const failed = results.filter(r => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} security checks passed`);
