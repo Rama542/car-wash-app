@@ -196,6 +196,16 @@ check('setup: paid booking for customer A assigned to washer 1', created.status 
   check('start code: even the right code is refused while locked', right.status === 429, `${right.status}`);
 }
 
+// 6. Errors never leak internals
+{
+  const unknown = await call('GET', '/no-such-route');
+  check('errors: unknown route → 404 without internals', unknown.status === 404 && noLeak(unknown.data), `${unknown.status}`);
+  const health = await fetch(API.replace(/\/api$/, '') + '/health');
+  check('headers: x-powered-by hidden, nosniff and frame protection set', !health.headers.get('x-powered-by') && health.headers.get('x-content-type-options') === 'nosniff' && Boolean(health.headers.get('x-frame-options') || /frame-ancestors/.test(health.headers.get('content-security-policy') || '')));
+  const cors = await fetch(API + '/get-pricing?car_type=sedan', { headers: { Origin: 'https://evil.example.com' } });
+  check('CORS: an unknown website is not allowed', cors.headers.get('access-control-allow-origin') !== 'https://evil.example.com' && cors.headers.get('access-control-allow-origin') !== '*', cors.headers.get('access-control-allow-origin') || 'no header');
+}
+
 await db.end();
 const failed = results.filter(r => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} security checks passed`);
