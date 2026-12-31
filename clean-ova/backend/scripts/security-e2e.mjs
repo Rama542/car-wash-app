@@ -149,6 +149,38 @@ check('setup: paid booking for customer A assigned to washer 1', created.status 
   check('SQLi: bookings table still exists', Number(still.n) === 1);
 }
 
+// 4. Bad input is refused on the server
+{
+  const bad = async (label, patch) => {
+    const res = await call('POST', '/coupons/validate', { token: tokenA, body: { ...booking(plate()), ...patch } });
+    check(`input: ${label} → 4xx`, refused(res.status) && noLeak(res.data), `${res.status}`);
+  };
+  await bad('5,000-character address', { address: 'A'.repeat(5000) });
+  await bad('impossible date 2026-13-45', { booking_date: '2026-13-45' });
+  await bad('date in the past', { booking_date: '2020-01-01' });
+  await bad('unknown car type', { car_type: 'lorry' });
+  await bad('unknown service type', { service_type: 'gold' });
+  await bad('latitude out of range', { latitude: 999 });
+  await bad('phone with letters', { contact_phone: '98765abcde' });
+  await bad('slot not on the half hour', { time_slot: '10:07' });
+  await bad('pincode outside the service area', { pincode: '999999' });
+  const negative = await call('POST', '/admin/pricing', { token: admin, body: { car_type: 'sedan', service_type: 'normal', price: -50 } });
+  check('input: negative price → 4xx', refused(negative.status) && negative.status !== 404, `${negative.status}`);
+  const [[price]] = await db.query("SELECT price FROM pricing WHERE car_type='sedan' AND service_type='normal'");
+  check('input: sedan price unchanged after the bad update', Number(price.price) > 0, String(price.price));
+  const notImage = new FormData();
+  notImage.append('booking_id', String(bookingA.id)); notImage.append('phase', 'before');
+  notImage.append('photos', new Blob([Buffer.from('<?php echo "hi"; ?>')], { type: 'image/jpeg' }), 'evil.jpg');
+  const up = await call('POST', '/staff/upload-photos', { token: w1.token, body: notImage });
+  check('input: a non-image named .jpg is refused', refused(up.status), `${up.status}`);
+  const badJson = await call('POST', '/coupons/validate', { token: tokenA, raw: '{"oops":', headers: { 'Content-Type': 'application/json' } });
+  check('input: broken JSON → 400 with a plain message', badJson.status === 400 && noLeak(badJson.data), `${badJson.status} ${badJson.data?.error || ''}`);
+  const huge = await call('POST', '/coupons/validate', { token: tokenA, raw: JSON.stringify({ address: 'x'.repeat(200_000) }), headers: { 'Content-Type': 'application/json' } });
+  check('input: 200 KB body → 413', huge.status === 413 && noLeak(huge.data), `${huge.status}`);
+  const remarks = await call('POST', '/staff/complete-job', { token: w1.token, body: { booking_id: bookingA.id, staff_remarks: 'r'.repeat(5000) } });
+  check('input: 5,000-character washer remarks → 4xx', refused(remarks.status), `${remarks.status}`);
+}
+
 await db.end();
 const failed = results.filter(r => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} security checks passed`);
