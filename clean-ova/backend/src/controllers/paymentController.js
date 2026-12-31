@@ -360,6 +360,9 @@ export async function paymentReceipt(req, res, next) {
 
 export async function validateCoupon(req, res, next) {
   try {
+    // Same slot rule as paying, so the bill never prices a slot that cannot be booked.
+    const timingError = slotTimingError(req.body);
+    if (timingError) return res.status(422).json({ error: timingError });
     const quote = await quoteForBooking(db, req.body, req.user.id, false);
     return res.json({
       valid: Boolean(quote.coupon),
