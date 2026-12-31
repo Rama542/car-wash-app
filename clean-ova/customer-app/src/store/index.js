@@ -12,6 +12,7 @@ export const makeStore = preloadedState => {
   const store = configureStore({
     reducer,
     preloadedState,
+    devTools: typeof __DEV__ !== 'undefined' && __DEV__,
     // The dev-only state checks warn after 32 ms; slow phones and emulators pass that easily, so allow 200 ms.
     middleware: getDefault => getDefault({ serializableCheck: { warnAfter: 200 }, immutableCheck: { warnAfter: 200 } }).concat(customerApi.middleware)
   });
